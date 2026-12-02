@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/axios';
 import { getIndianMobileError } from '../utils/phoneValidation';
+import Toast from '../components/Toast';
+import { Badge, Button, Card, Input, PageContainer } from '../components/UI';
 import {
   BookOpen,
   Plus,
@@ -17,7 +19,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 
-const Khata = () => {
+const Ledger = () => {
   const [customers, setCustomers] = useState([]);
   const [summary, setSummary] = useState({
     totalCustomers: 0,
@@ -211,123 +213,114 @@ const Khata = () => {
   const customersWithUdhaarCount = Number(summary.customersWithDues) || 0;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+    <PageContainer className="py-8">
+      <Toast
+        type={feedback.type}
+        message={feedback.message}
+        onDismiss={() => setFeedback({ type: '', message: '' })}
+      />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-700">
             Customer accounts
           </p>
-          <h1 className="mt-1 flex items-center gap-2.5 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
+          <h1 className="ui-page-title mt-1 flex items-center gap-2.5 tracking-tight sm:text-3xl">
             Customer Credit Ledger
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-base text-slate-500">
             Track customer credit balances, record credit sales, and payments.
           </p>
         </div>
 
-        <button
+        <Button
           type="button"
+          variant="primary"
           onClick={() => setIsAddCustomerOpen(true)}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
         >
           <Plus className="w-4 h-4" />
           Add Customer
-        </button>
+        </Button>
       </div>
-
-      {/* Feedback Banner */}
-      {feedback.message && (
-        <div
-          className={`mb-6 p-4 rounded-xl flex items-center justify-between gap-3 text-sm font-medium ${
-            feedback.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-              : 'bg-red-50 text-red-800 border border-red-200'
-          }`}
-        >
-          <span>{feedback.message}</span>
-          <button onClick={() => setFeedback({ type: '', message: '' })}>
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
 
       {/* Metrics Row */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-amber-200 bg-gradient-to-br from-white to-amber-50 p-5 shadow-sm">
-          <span className="text-xs font-bold uppercase tracking-wider text-amber-700">
+        <Card className="border-amber-200 bg-gradient-to-br from-white to-amber-50">
+          <span className="ui-caption font-bold uppercase tracking-wider text-amber-700">
             Outstanding Customer Credit
           </span>
-          <div className="mt-1 text-3xl font-black tracking-tight text-amber-700">
+          <div className="ui-number mt-1 text-3xl font-black tracking-tight text-amber-700">
             {formatCurrency(totalUdhaar)}
           </div>
-          <p className="mt-1 text-xs text-slate-500">Outstanding across all active customers</p>
-        </div>
+          <p className="mt-1 text-sm text-slate-500">Outstanding across all active customers</p>
+        </Card>
 
-        <div className="rounded-2xl border border-red-100 bg-gradient-to-br from-white to-red-50/60 p-5 shadow-sm">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+        <Card className="border-red-100 bg-gradient-to-br from-white to-red-50/60">
+          <span className="ui-caption font-bold uppercase tracking-wider">
             Customers with Dues
           </span>
-          <div className="mt-1 text-3xl font-black tracking-tight text-slate-950">
+          <div className="ui-number mt-1 text-3xl font-black tracking-tight text-slate-950">
             {customersWithUdhaarCount}
           </div>
-          <p className="mt-1 text-xs text-slate-500">Customers with an outstanding balance</p>
-        </div>
+          <p className="mt-1 text-sm text-slate-500">Customers with an outstanding balance</p>
+        </Card>
 
-        <div className="flex items-center justify-between rounded-2xl border border-emerald-100 bg-gradient-to-br from-white to-emerald-50/60 p-5 shadow-sm">
+        <Card className="flex items-center justify-between border-emerald-100 bg-gradient-to-br from-white to-emerald-50/60">
           <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            <span className="ui-caption font-bold uppercase tracking-wider">
               All customers
             </span>
-            <div className="mt-1 text-3xl font-black tracking-tight text-slate-950">
+            <div className="ui-number mt-1 text-3xl font-black tracking-tight text-slate-950">
               {summary.totalCustomers}
             </div>
           </div>
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
             <User className="h-5 w-5" />
           </div>
-        </div>
+        </Card>
       </div>
 
       {/* Search Bar */}
-      <div className="mb-5 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+      <Card className="mb-5 p-3 sm:p-4">
         <div className="flex flex-col gap-3 sm:flex-row">
           <div className="relative min-w-0 flex-1">
-            <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
-            <input
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by customer name or mobile number"
               aria-label="Search customers by name or mobile number"
-              className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-10 text-sm outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+              className="pl-10 pr-12"
             />
             {search && (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
                 onClick={() => setSearch('')}
                 aria-label="Clear customer search"
-                className="absolute right-3 top-3 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="absolute right-1 top-1/2 min-h-[44px] min-w-[44px] -translate-y-1/2 p-0 text-slate-500"
               >
                 <X className="h-4 w-4" />
-              </button>
+              </Button>
             )}
           </div>
-          <button
+          <Button
             type="button"
+            variant="secondary"
             onClick={() => setHasUdhaarOnly((value) => !value)}
             aria-pressed={hasUdhaarOnly}
-            className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold transition ${
+            className={`gap-2 text-sm ${
               hasUdhaarOnly
-                ? 'border-amber-300 bg-amber-50 text-amber-800'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                : ''
             }`}
           >
             <SlidersHorizontal className="h-4 w-4" />
             {hasUdhaarOnly ? 'Showing dues only' : 'Filter: all customers'}
-          </button>
+          </Button>
         </div>
-        <div className="flex items-center justify-between px-1 pt-3 text-xs text-slate-500">
+        <div className="flex items-center justify-between px-1 pt-3 text-sm text-slate-500">
           <span>
             {loading ? 'Updating customer list…' : `${customers.length} customer${customers.length === 1 ? '' : 's'} shown`}
           </span>
@@ -337,65 +330,77 @@ const Khata = () => {
             </span>
           )}
         </div>
-      </div>
+      </Card>
 
       {/* Customer List */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <Card className="overflow-hidden p-0">
         {loading ? (
-          <div className="p-12 text-center text-slate-500">
-            <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-600" />
-            Loading customers...
+          <div className="space-y-3 p-5" role="status" aria-label="Loading customers">
+            {[0, 1, 2, 3].map((row) => (
+              <div key={row} className="flex items-center gap-3 rounded-xl border border-slate-100 p-4">
+                <div className="h-10 w-10 animate-pulse rounded-full bg-slate-100" />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="h-4 w-2/3 animate-pulse rounded bg-slate-200" />
+                  <div className="h-3 w-1/3 animate-pulse rounded bg-slate-100" />
+                </div>
+                <div className="h-4 w-20 animate-pulse rounded bg-slate-100" />
+              </div>
+            ))}
           </div>
         ) : customers.length === 0 ? (
-          <div className="p-12 text-center">
-            <BookOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-            <h3 className="text-base font-bold text-slate-800">
+          <div className="ui-empty-state">
+            <div className="ui-empty-state-icon">
+              <BookOpen aria-hidden="true" className="h-6 w-6" />
+            </div>
+            <h3 className="text-lg font-bold text-slate-800">
               {search || hasUdhaarOnly ? 'No matching customers' : 'No customers yet'}
             </h3>
-            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+            <p className="max-w-sm text-base text-slate-600">
               {search || hasUdhaarOnly
                 ? 'Try another name or phone number, or clear the dues filter.'
                 : 'Add your regular customers to maintain a digital customer credit ledger.'}
             </p>
             {!search && !hasUdhaarOnly && (
-              <button
+              <Button
                 type="button"
+                variant="primary"
                 onClick={() => setIsAddCustomerOpen(true)}
-                className="mt-4 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-emerald-700"
+                className="mt-2"
               >
                 Add your first customer
-              </button>
+              </Button>
             )}
           </div>
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="grid gap-3 p-4 lg:gap-0 lg:p-0">
             {customers.map((c) => {
               const hasBalance = c.balance > 0;
               return (
-                <div
+                <Card
+                  as="article"
                   key={c._id}
-                  className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50 transition"
+                  className="flex flex-col justify-between gap-4 p-4 transition hover:border-emerald-200 sm:p-5 lg:flex-row lg:items-center lg:rounded-none lg:border-0 lg:border-b lg:shadow-none"
                 >
-                  <div className="flex items-start gap-3.5">
+                  <div className="flex min-w-0 items-start gap-3.5">
                     <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-base shrink-0">
                       {c.name?.charAt(0)?.toUpperCase() || '?'}
                     </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <div className="min-w-0">
+                      <h3 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base font-bold text-slate-900">
                         {c.name}
                         {c.address && (
-                          <span className="text-[11px] font-normal text-slate-500">
+                          <span className="text-sm font-normal text-slate-500">
                             ({c.address})
                           </span>
                         )}
                       </h3>
-                      <div className="flex items-center gap-3 text-xs text-slate-500 mt-1">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
                         <span className="flex items-center gap-1 font-mono">
                           <Phone className="w-3.5 h-3.5 text-slate-400" />
                           {c.phone}
                         </span>
                         {c.creditLimit > 0 && (
-                          <span>Limit: ₹{c.creditLimit.toFixed(2)}</span>
+                          <span className="ui-number">Limit: ₹{c.creditLimit.toFixed(2)}</span>
                         )}
                       </div>
                     </div>
@@ -404,7 +409,7 @@ const Khata = () => {
                   <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-4 border-t sm:border-t-0 pt-3 sm:pt-0">
                     <div className="text-left sm:text-right">
                       <div
-                        className={`text-base font-extrabold ${
+                        className={`ui-number text-lg font-extrabold ${
                           hasBalance
                             ? 'text-red-600'
                             : c.balance < 0
@@ -414,13 +419,12 @@ const Khata = () => {
                       >
                         {formatCurrency(Math.abs(c.balance))}
                       </div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                        {hasBalance
-                          ? 'Outstanding'
-                          : c.balance < 0
-                          ? 'Customer Advance'
-                          : 'Settled'}
-                      </span>
+                      <Badge
+                        variant={hasBalance ? 'danger' : c.balance < 0 ? 'info' : 'success'}
+                        className="mt-1 uppercase tracking-wider"
+                      >
+                        {hasBalance ? 'Outstanding' : c.balance < 0 ? 'Customer Advance' : 'Settled'}
+                      </Badge>
                       {c.creditLimit > 0 && (
                         <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-slate-100 sm:ml-auto">
                           <div
@@ -438,68 +442,72 @@ const Khata = () => {
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-end gap-1.5">
-                      <button
+                    <div className="flex flex-wrap items-center justify-start gap-2 sm:justify-end">
+                      <Button
                         type="button"
+                        variant="danger"
                         onClick={() => handleOpenTransaction(c, 'DEBIT')}
-                        className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-700 transition hover:bg-red-100"
+                        className="text-sm"
                       >
                         + Credit Issued
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
+                        variant="secondary"
                         onClick={() => handleOpenTransaction(c, 'CREDIT')}
-                        className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100"
+                        className="border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-sm"
                       >
                         - Record Payment
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
+                        variant="secondary"
                         onClick={() => handleOpenLedger(c)}
-                        className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-200"
+                        className="text-sm"
                       >
                         View Ledger
-                      </button>
+                      </Button>
                     </div>
                   </div>
-                </div>
+                </Card>
               );
             })}
           </div>
         )}
-      </div>
+      </Card>
 
       {/* Customer Ledger Statement Modal */}
       {selectedCustomer && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-          <div
+          <Card
+            as="section"
             role="dialog"
             aria-modal="true"
             aria-label={`${selectedCustomer.name}'s Credit Ledger`}
-            className="bg-white w-full max-w-2xl rounded-2xl shadow-xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col"
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden p-0"
           >
             {/* Modal Header */}
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+            <div className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+              <div className="min-w-0">
+                <h2 className="ui-section-title flex items-center gap-2">
                   <User className="w-5 h-5 text-emerald-600" />
                   {selectedCustomer.name}'s Credit Ledger
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5 font-mono">
+                <p className="mt-0.5 font-mono text-sm text-slate-500">
                   Phone: {selectedCustomer.phone}
                 </p>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex items-center justify-between gap-3 sm:justify-end">
                 <div className="text-right">
                   <div
-                    className={`text-lg font-black ${
+                    className={`ui-number text-lg font-black ${
                       selectedCustomer.balance > 0 ? 'text-red-600' : 'text-emerald-700'
                     }`}
                   >
                     {formatCurrency(Math.abs(selectedCustomer.balance))}
                   </div>
-                  <span className="text-[10px] uppercase font-bold text-slate-500">
+                  <span className="ui-caption font-bold uppercase">
                     {selectedCustomer.balance > 0
                       ? 'Outstanding Credit'
                       : selectedCustomer.balance < 0
@@ -508,30 +516,36 @@ const Khata = () => {
                   </span>
                 </div>
 
-                <button
+                <Button
+                  type="button"
+                  variant="ghost"
                   onClick={() => setSelectedCustomer(null)}
-                  className="p-1 text-slate-400 hover:text-slate-600 rounded-lg"
+                  aria-label="Close customer ledger"
+                  className="min-h-[44px] min-w-[44px] p-0 text-slate-500"
                 >
                   <X className="w-5 h-5" />
-                </button>
+                </Button>
               </div>
             </div>
 
             {/* Quick Actions inside Ledger */}
-            <div className="p-4 bg-emerald-50/50 border-b border-emerald-100 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <button
+            <div className="flex flex-col gap-3 border-b border-emerald-100 bg-emerald-50/50 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="danger"
                   onClick={() => handleOpenTransaction(selectedCustomer, 'DEBIT')}
-                  className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-lg shadow-sm"
                 >
                   + Record Credit
-                </button>
-                <button
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
                   onClick={() => handleOpenTransaction(selectedCustomer, 'CREDIT')}
-                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg shadow-sm"
+                  className="border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
                 >
                   - Record Payment
-                </button>
+                </Button>
               </div>
 
               {selectedCustomer.balance > 0 && (
@@ -539,21 +553,21 @@ const Khata = () => {
                   href={getWhatsAppReminderUrl(selectedCustomer)}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-green-700"
+                  className="ui-button w-full bg-green-600 text-sm text-white shadow-sm hover:bg-green-700 sm:w-auto"
                 >
-                  <Send className="w-3.5 h-3.5" />
+                  <Send className="h-4 w-4" />
                   WhatsApp Reminder
                 </a>
               )}
             </div>
 
-            <div className="flex border-b border-slate-200 px-5" role="tablist" aria-label="Customer history">
+            <div className="flex overflow-x-auto border-b border-slate-200 px-4 sm:px-5" role="tablist" aria-label="Customer history">
               <button
                 type="button"
                 role="tab"
                 aria-selected={customerDetailTab === 'ledger'}
                 onClick={() => setCustomerDetailTab('ledger')}
-                className={`px-4 py-3 text-xs font-semibold border-b-2 ${
+                className={`min-h-[44px] whitespace-nowrap px-4 py-3 text-sm font-semibold border-b-2 ${
                   customerDetailTab === 'ledger'
                     ? 'border-emerald-600 text-emerald-700'
                     : 'border-transparent text-slate-500 hover:text-slate-700'
@@ -566,7 +580,7 @@ const Khata = () => {
                 role="tab"
                 aria-selected={customerDetailTab === 'purchases'}
                 onClick={() => setCustomerDetailTab('purchases')}
-                className={`inline-flex items-center gap-1.5 px-4 py-3 text-xs font-semibold border-b-2 ${
+                className={`inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap px-4 py-3 text-sm font-semibold border-b-2 ${
                   customerDetailTab === 'purchases'
                     ? 'border-emerald-600 text-emerald-700'
                     : 'border-transparent text-slate-500 hover:text-slate-700'
@@ -577,11 +591,19 @@ const Khata = () => {
             </div>
 
             {/* Customer History */}
-            <div className="flex-1 overflow-y-auto p-5">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5">
               {isLedgerLoading ? (
-                <div className="py-12 text-center text-slate-500">
-                  <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-600" />
-                  Loading customer history...
+                <div className="space-y-3 py-4" role="status" aria-label="Loading customer history">
+                  {[0, 1, 2].map((row) => (
+                    <div key={row} className="rounded-lg border border-slate-100 p-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="h-4 w-1/3 animate-pulse rounded bg-slate-200" />
+                        <div className="h-4 w-20 animate-pulse rounded bg-slate-100" />
+                      </div>
+                      <div className="mt-3 h-3 w-2/3 animate-pulse rounded bg-slate-100" />
+                      <div className="mt-2 h-3 w-1/2 animate-pulse rounded bg-slate-100" />
+                    </div>
+                  ))}
                 </div>
               ) : customerDetailError ? (
                 <div className="py-12 text-center text-red-600 text-sm">
@@ -640,9 +662,16 @@ const Khata = () => {
                   </div>
                 )
               ) : isLedgerLoading ? (
-                <div className="py-12 text-center text-slate-500">
-                  <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-600" />
-                  Loading ledger transactions...
+                <div className="space-y-3 py-4" role="status" aria-label="Loading ledger transactions">
+                  {[0, 1, 2, 3].map((row) => (
+                    <div key={row} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-4">
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div className="h-4 w-2/3 animate-pulse rounded bg-slate-200" />
+                        <div className="h-3 w-1/3 animate-pulse rounded bg-slate-100" />
+                      </div>
+                      <div className="h-4 w-20 animate-pulse rounded bg-slate-100" />
+                    </div>
+                  ))}
                 </div>
               ) : customerLedger.length === 0 ? (
                 <div className="py-12 text-center text-slate-400 text-sm">
@@ -711,47 +740,50 @@ const Khata = () => {
                 </div>
               )}
             </div>
-          </div>
+          </Card>
         </div>
       )}
 
       {/* Record Transaction Modal */}
       {isTxModalOpen && transactionCustomer && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div
+          <Card
+            as="section"
             role="dialog"
             aria-modal="true"
             aria-label={txType === 'DEBIT' ? 'Record credit' : 'Record payment'}
-            className="bg-white w-full max-w-md rounded-2xl shadow-xl border border-slate-200 p-5"
+            className="w-full max-w-md p-5"
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="ui-section-title">
                 {txType === 'DEBIT' ? '🔴 Record Credit' : '🟢 Record Payment'}
               </h3>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
                 onClick={() => {
                   setIsTxModalOpen(false);
                   setTransactionCustomer(null);
                 }}
-                className="text-slate-400 hover:text-slate-600"
+                aria-label="Close transaction form"
+                className="min-h-[44px] min-w-[44px] p-0 text-slate-500"
               >
-                <X className="w-5 h-5" />
-              </button>
+                <X className="h-5 w-5" />
+              </Button>
             </div>
 
             <form onSubmit={handleRecordTransaction} className="space-y-4 mt-4">
-              <div className="p-3 bg-slate-50 rounded-xl text-xs text-slate-600">
+              <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">
                 Customer: <strong className="text-slate-900">{transactionCustomer.name}</strong> •
                 Current Balance:{' '}
                 <strong
-                  className={
+                  className={`ui-number ${
                     transactionCustomer.balance > 0
                       ? 'text-red-600'
                       : transactionCustomer.balance < 0
                       ? 'text-blue-600'
                       : 'text-emerald-700'
-                  }
+                  }`}
                 >
                   {formatCurrency(Math.abs(transactionCustomer.balance))}
                   {transactionCustomer.balance < 0 ? ' advance' : ''}
@@ -759,12 +791,12 @@ const Khata = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                <label className="ui-field-label mb-1.5 block">
                   Amount (₹) *
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3.5 top-2.5 text-slate-400 font-bold">₹</span>
-                  <input
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-bold text-slate-500">₹</span>
+                  <Input
                     type="number"
                     step="0.01"
                     min="0.01"
@@ -773,23 +805,23 @@ const Khata = () => {
                     value={txAmount}
                     onChange={(e) => setTxAmount(e.target.value)}
                     placeholder="0.00"
-                    className="w-full pl-8 pr-4 py-2 text-base font-bold rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="pl-8 pr-4 font-bold"
                   />
                 </div>
               </div>
 
               {txType === 'CREDIT' && (
                 <div>
-                  <p className="mb-2 text-xs text-slate-500">
+                  <p className="mb-2 text-sm text-slate-500">
                     This payment updates the customer’s ledger balance.
                   </p>
-                  <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                  <label className="ui-field-label mb-1.5 block">
                     Payment Mode
                   </label>
                   <select
                     value={txMethod}
                     onChange={(e) => setTxMethod(e.target.value)}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
+                    className="ui-input bg-white"
                   >
                     <option value="CASH">Cash</option>
                     <option value="UPI">UPI (GPay / PhonePe / Paytm)</option>
@@ -800,85 +832,87 @@ const Khata = () => {
               )}
 
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                <label className="ui-field-label mb-1.5 block">
                   Notes / Remark
                 </label>
-                <input
+                <Input
                   type="text"
                   value={txNotes}
                   onChange={(e) => setTxNotes(e.target.value)}
                   placeholder="e.g. Goods sold on credit / Payment received via Google Pay"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
 
               <div className="pt-2 flex items-center justify-end gap-3 border-t border-slate-100">
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
                   onClick={() => {
                     setIsTxModalOpen(false);
                     setTransactionCustomer(null);
                   }}
-                  className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-xl"
                 >
                   Cancel
-                </button>
-                <button
+                </Button>
+                <Button
                   type="submit"
                   disabled={isSavingTransaction}
-                  className={`px-5 py-2 text-sm font-bold text-white rounded-xl shadow-sm ${
-                    txType === 'DEBIT'
-                      ? 'bg-red-600 hover:bg-red-700'
-                      : 'bg-emerald-600 hover:bg-emerald-700'
-                  } disabled:cursor-not-allowed disabled:opacity-60`}
+                  variant={txType === 'DEBIT' ? 'danger' : 'primary'}
                 >
                   {isSavingTransaction ? 'Saving…' : 'Save Entry'}
-                </button>
+                </Button>
               </div>
             </form>
-          </div>
+          </Card>
         </div>
       )}
 
       {/* Add New Customer Modal */}
       {isAddCustomerOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div
+          <Card
+            as="section"
             role="dialog"
             aria-modal="true"
-            aria-label="Add new customer"
-            className="bg-white w-full max-w-md rounded-2xl shadow-xl border border-slate-200 p-5"
+            aria-labelledby="ledger-add-customer-title"
+            className="max-h-[90vh] w-full max-w-md overflow-y-auto p-5"
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900">Add New Customer</h3>
-              <button
+              <h3 id="ledger-add-customer-title" className="ui-section-title">
+                Add New Customer
+              </h3>
+              <Button
+                type="button"
+                variant="ghost"
                 onClick={() => setIsAddCustomerOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
+                aria-label="Close add customer form"
+                className="min-h-[44px] min-w-[44px] p-0 text-slate-500"
               >
-                <X className="w-5 h-5" />
-              </button>
+                <X className="h-5 w-5" />
+              </Button>
             </div>
 
             <form onSubmit={handleAddCustomerSubmit} className="space-y-4 mt-4">
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                <label htmlFor="ledger-customer-name" className="ui-field-label mb-1.5 block">
                   Customer Name *
                 </label>
-                <input
+                <Input
+                  id="ledger-customer-name"
                   type="text"
                   required
                   value={customerForm.name}
                   onChange={(e) => setCustomerForm({ ...customerForm, name: e.target.value })}
                   placeholder="e.g. Mukesh Sharma"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                <label htmlFor="ledger-customer-phone" className="ui-field-label mb-1.5 block">
                   Mobile Number * (10 Digits)
                 </label>
-                <input
+                <Input
+                  id="ledger-customer-phone"
                   type="tel"
                   required
                   value={customerForm.phone}
@@ -888,32 +922,32 @@ const Khata = () => {
                   }}
                   placeholder="e.g. 9876543210"
                   aria-invalid={Boolean(customerPhoneError)}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
                 {customerPhoneError && (
-                  <p className="mt-1 text-xs text-red-600" role="alert">{customerPhoneError}</p>
+                  <p className="mt-1 text-sm text-red-600" role="alert">{customerPhoneError}</p>
                 )}
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                <label htmlFor="ledger-customer-address" className="ui-field-label mb-1.5 block">
                   Address / Locality (Optional)
                 </label>
-                <input
+                <Input
+                  id="ledger-customer-address"
                   type="text"
                   value={customerForm.address}
                   onChange={(e) => setCustomerForm({ ...customerForm, address: e.target.value })}
                   placeholder="e.g. Gali No. 3, Near Temple"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                  <label htmlFor="ledger-initial-balance" className="ui-field-label mb-1.5 block">
                     Opening Credit Balance (₹)
                   </label>
-                  <input
+                  <Input
+                    id="ledger-initial-balance"
                     type="number"
                     step="0.01"
                     min="0"
@@ -922,15 +956,15 @@ const Khata = () => {
                       setCustomerForm({ ...customerForm, initialBalance: e.target.value })
                     }
                     placeholder="0.00"
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                  <label htmlFor="ledger-credit-limit" className="ui-field-label mb-1.5 block">
                     Credit Limit (₹)
                   </label>
-                  <input
+                  <Input
+                    id="ledger-credit-limit"
                     type="number"
                     step="0.01"
                     min="0"
@@ -939,33 +973,32 @@ const Khata = () => {
                       setCustomerForm({ ...customerForm, creditLimit: e.target.value })
                     }
                     placeholder="0 = No limit"
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-3 border-t border-slate-100">
-                <button
+              <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-2">
+                <Button
                   type="button"
+                  variant="secondary"
                   onClick={() => setIsAddCustomerOpen(false)}
-                  className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-xl"
                 >
                   Cancel
-                </button>
-                <button
+                </Button>
+                <Button
                   type="submit"
                   disabled={isSavingCustomer}
-                  className="px-5 py-2 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm disabled:cursor-not-allowed disabled:opacity-60"
+                  variant="primary"
                 >
                   {isSavingCustomer ? 'Saving…' : 'Save Customer'}
-                </button>
+                </Button>
               </div>
             </form>
-          </div>
+          </Card>
         </div>
       )}
-    </div>
+    </PageContainer>
   );
 };
 
-export default Khata;
+export default Ledger;

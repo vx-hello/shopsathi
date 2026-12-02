@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getIndianMobileError } from '../utils/phoneValidation';
+import { Button, Card, Input } from '../components/UI';
 import {
   Store,
   User,
@@ -111,7 +112,7 @@ const Register = () => {
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex flex-col justify-center py-10 sm:px-6 lg:px-8 bg-slate-50">
+    <div className="min-h-[calc(100vh-4rem)] flex flex-col justify-center py-10 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-xl">
         <div className="flex justify-center">
           <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center font-black text-2xl shadow-md">
@@ -127,7 +128,7 @@ const Register = () => {
       </div>
 
       <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-xl px-4 sm:px-0">
-        <div className="bg-white py-8 px-6 shadow-sm border border-slate-200 rounded-2xl sm:px-10">
+        <Card className="px-6 py-8 shadow-lg shadow-slate-900/5 sm:px-10">
           {formError && (
             <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 flex items-start gap-2.5 text-sm text-red-700">
               <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
@@ -145,6 +146,7 @@ const Register = () => {
                 <button
                   type="button"
                   onClick={() => setFormData({ ...formData, role: 'owner' })}
+                  aria-pressed={formData.role === 'owner'}
                   className={`flex items-center justify-center gap-2 p-3 rounded-xl border text-sm font-semibold transition ${
                     formData.role === 'owner'
                       ? 'border-emerald-600 bg-emerald-50/50 text-emerald-800 ring-2 ring-emerald-500'
@@ -157,6 +159,7 @@ const Register = () => {
                 <button
                   type="button"
                   onClick={() => setFormData({ ...formData, role: 'staff' })}
+                  aria-pressed={formData.role === 'staff'}
                   className={`flex items-center justify-center gap-2 p-3 rounded-xl border text-sm font-semibold transition ${
                     formData.role === 'staff'
                       ? 'border-emerald-600 bg-emerald-50/50 text-emerald-800 ring-2 ring-emerald-500'
@@ -178,7 +181,7 @@ const Register = () => {
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                     <ShieldCheck className="w-4 h-4" />
                   </div>
-                  <input
+                  <Input
                     name="ownerContact"
                     type="text"
                     required
@@ -186,7 +189,7 @@ const Register = () => {
                     onChange={handleChange}
                     placeholder="Owner's registered mobile number or email"
                     aria-invalid={Boolean(ownerContactError)}
-                    className="block w-full pl-10 pr-3 py-2.5 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition"
+                    className="pl-10 pr-3"
                   />
                 </div>
                 {ownerContactError && (
@@ -205,14 +208,14 @@ const Register = () => {
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                     <Store className="w-4 h-4" />
                   </div>
-                  <input
+                  <Input
                     name="shopName"
                     type="text"
                     required={formData.role === 'owner'}
                     value={formData.shopName}
                     onChange={handleChange}
                     placeholder="e.g. Gupta General Store / Sharma Grocery"
-                    className="block w-full pl-10 pr-3 py-2.5 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition"
+                    className="pl-10 pr-3"
                   />
                 </div>
               </div>
@@ -228,14 +231,14 @@ const Register = () => {
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                     <User className="w-4 h-4" />
                   </div>
-                  <input
+                  <Input
                     name="name"
                     type="text"
                     required
                     value={formData.name}
                     onChange={handleChange}
                     placeholder="e.g. Ramesh Kumar"
-                    className="block w-full pl-10 pr-3 py-2.5 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition"
+                    className="pl-10 pr-3"
                   />
                 </div>
               </div>
@@ -248,7 +251,7 @@ const Register = () => {
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                     <Phone className="w-4 h-4" />
                   </div>
-                  <input
+                  <Input
                     name="phone"
                     type="tel"
                     required
@@ -256,7 +259,7 @@ const Register = () => {
                     onChange={handleChange}
                     placeholder="e.g. 9876543210"
                     aria-invalid={Boolean(phoneError)}
-                    className="block w-full pl-10 pr-3 py-2.5 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition"
+                    className="pl-10 pr-3"
                   />
                 </div>
                 {phoneError && (
@@ -274,14 +277,14 @@ const Register = () => {
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                   <Mail className="w-4 h-4" />
                 </div>
-                <input
+                <Input
                   name="email"
                   type="email"
                   required
                   value={formData.email}
                   onChange={handleChange}
                   placeholder="ramesh@example.com"
-                  className="block w-full pl-10 pr-3 py-2.5 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition"
+                  className="pl-10 pr-3"
                 />
               </div>
             </div>
@@ -296,20 +299,21 @@ const Register = () => {
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                     <Lock className="w-4 h-4" />
                   </div>
-                  <input
+                  <Input
                     name="password"
                     type={showPassword ? 'text' : 'password'}
                     required
                     value={formData.password}
                     onChange={handleChange}
                     placeholder="Min 6 chars"
-                    className="block w-full pl-10 pr-10 py-2.5 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition"
+                    className="pl-10 pr-12"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600"
-                    tabIndex="-1"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                    className="absolute inset-y-0 right-0 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-r-xl text-slate-400 transition hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -324,14 +328,14 @@ const Register = () => {
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                     <Lock className="w-4 h-4" />
                   </div>
-                  <input
+                  <Input
                     name="confirmPassword"
                     type={showPassword ? 'text' : 'password'}
                     required
                     value={formData.confirmPassword}
                     onChange={handleChange}
                     placeholder="Repeat password"
-                    className="block w-full pl-10 pr-3 py-2.5 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition"
+                    className="pl-10 pr-3"
                   />
                 </div>
               </div>
@@ -346,23 +350,23 @@ const Register = () => {
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                   <MapPin className="w-4 h-4" />
                 </div>
-                <input
+                <Input
                   name="shopAddress"
                   type="text"
                   value={formData.shopAddress}
                   onChange={handleChange}
                   placeholder="Market road, Ward No. 4, City, State"
-                  className="block w-full pl-10 pr-3 py-2.5 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition"
+                  className="pl-10 pr-3"
                 />
               </div>
             </div>
 
             {/* Submit */}
             <div className="pt-2">
-              <button
+              <Button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500 shadow-sm transition disabled:opacity-60 disabled:cursor-not-allowed"
+                className="w-full text-sm shadow-sm"
               >
                 {isSubmitting ? (
                   <span className="flex items-center gap-2">
@@ -375,10 +379,10 @@ const Register = () => {
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
-              </button>
+              </Button>
             </div>
           </form>
-        </div>
+        </Card>
 
         <p className="mt-6 text-center text-sm text-slate-600">
           Already have a ShopSathi account?{' '}

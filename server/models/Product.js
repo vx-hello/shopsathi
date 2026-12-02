@@ -24,6 +24,11 @@ const productSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    mrp: {
+      type: Number,
+      default: null,
+      min: [0, 'MRP cannot be negative'],
+    },
     purchasePrice: {
       type: Number,
       required: [true, 'Purchase price is required'],
@@ -33,6 +38,22 @@ const productSchema = new mongoose.Schema(
       type: Number,
       required: [true, 'Selling price is required'],
       min: [0, 'Selling price cannot be negative'],
+    },
+    gstRate: {
+      type: Number,
+      default: 0,
+      min: [0, 'GST rate cannot be negative'],
+      max: [100, 'GST rate cannot exceed 100'],
+    },
+    expiryDate: {
+      type: Date,
+      default: null,
+    },
+    supplier: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [120, 'Supplier name cannot exceed 120 characters'],
     },
     stock: {
       type: Number,

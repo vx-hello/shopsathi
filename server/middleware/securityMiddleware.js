@@ -13,11 +13,16 @@ const rateLimitMap = new Map();
  * @param {number} options.max - Max requests per windowMs
  * @param {string} options.message - Error message when limit exceeded
  */
-const rateLimiter = ({ windowMs = 15 * 60 * 1000, max = 100, message = 'Too many requests, please try again later.' }) => {
+const rateLimiter = ({
+  windowMs = 15 * 60 * 1000,
+  max = 100,
+  message = 'Too many requests, please try again later.',
+  keyGenerator = (req) => req.baseUrl || req.path,
+}) => {
   return (req, res, next) => {
     // Determine client identifier (IP or forwarded IP)
     const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown-client';
-    const key = `${req.baseUrl || req.path}:${ip}`;
+    const key = `${keyGenerator(req)}:${ip}`;
     const now = Date.now();
 
     const clientRecord = rateLimitMap.get(key) || { count: 0, resetTime: now + windowMs };
@@ -68,6 +73,7 @@ const apiRateLimiter = rateLimiter({
   windowMs: 10 * 60 * 1000,
   max: 200,
   message: 'Too many API requests. Please slow down.',
+  keyGenerator: (req) => `${req.baseUrl}${req.path}`,
 });
 
 // 2. HTTP Security Headers Middleware (Helmet Equivalent)

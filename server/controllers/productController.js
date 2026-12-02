@@ -89,8 +89,12 @@ const createProduct = async (req, res, next) => {
       name,
       category,
       barcode,
+      mrp,
       purchasePrice,
       sellingPrice,
+      gstRate,
+      expiryDate,
+      supplier,
       stock,
       unit,
       lowStockThreshold,
@@ -109,14 +113,58 @@ const createProduct = async (req, res, next) => {
     }
 
     const productValues = {
+      mrp: mrp === undefined || mrp === null || mrp === '' ? null : Number(mrp),
       purchasePrice: Number(purchasePrice),
       sellingPrice: Number(sellingPrice),
+      gstRate: gstRate === undefined || gstRate === '' ? 0 : Number(gstRate),
       stock: stock === undefined || stock === '' ? 0 : Number(stock),
       lowStockThreshold:
         lowStockThreshold !== undefined && lowStockThreshold !== ''
           ? Number(lowStockThreshold)
           : 5,
     };
+    const normalizedExpiryDate =
+      expiryDate === undefined || expiryDate === null || expiryDate === ''
+        ? null
+        : new Date(expiryDate);
+
+    if (
+      productValues.mrp !== null &&
+      (!Number.isFinite(productValues.mrp) || productValues.mrp < 0)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'MRP must be a valid non-negative amount.',
+      });
+    }
+
+    if (
+      !Number.isFinite(productValues.gstRate) ||
+      productValues.gstRate < 0 ||
+      productValues.gstRate > 100
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'GST rate must be between 0 and 100.',
+      });
+    }
+
+    if (normalizedExpiryDate && !Number.isFinite(normalizedExpiryDate.getTime())) {
+      return res.status(400).json({
+        success: false,
+        message: 'Expiry date must be a valid date.',
+      });
+    }
+
+    if (
+      (supplier !== undefined && typeof supplier !== 'string') ||
+      (typeof supplier === 'string' && supplier.trim().length > 120)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Supplier name must be 120 characters or fewer.',
+      });
+    }
 
     if (
       !Number.isFinite(productValues.purchasePrice) ||
@@ -139,6 +187,8 @@ const createProduct = async (req, res, next) => {
       name: name.trim(),
       category: category ? category.trim() : 'General',
       barcode: barcode ? barcode.trim() : '',
+      expiryDate: normalizedExpiryDate,
+      supplier: typeof supplier === 'string' ? supplier.trim() : '',
       ...productValues,
       unit: unit || 'pcs',
     });
@@ -170,6 +220,42 @@ const updateProduct = async (req, res, next) => {
     if (req.body.category !== undefined) product.category = req.body.category.trim();
     if (req.body.barcode !== undefined) product.barcode = req.body.barcode.trim();
     if (req.body.unit !== undefined) product.unit = req.body.unit;
+    if (req.body.mrp !== undefined) {
+      product.mrp =
+        req.body.mrp === '' || req.body.mrp === null ? null : Number(req.body.mrp);
+    }
+    if (req.body.gstRate !== undefined) {
+      product.gstRate =
+        req.body.gstRate === '' || req.body.gstRate === null
+          ? 0
+          : Number(req.body.gstRate);
+    }
+    if (req.body.expiryDate !== undefined) {
+      if (req.body.expiryDate === '' || req.body.expiryDate === null) {
+        product.expiryDate = null;
+      } else {
+        const parsedExpiryDate = new Date(req.body.expiryDate);
+        if (!Number.isFinite(parsedExpiryDate.getTime())) {
+          return res.status(400).json({
+            success: false,
+            message: 'Expiry date must be a valid date.',
+          });
+        }
+        product.expiryDate = parsedExpiryDate;
+      }
+    }
+    if (req.body.supplier !== undefined) {
+      if (
+        typeof req.body.supplier !== 'string' ||
+        req.body.supplier.trim().length > 120
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Supplier name must be 120 characters or fewer.',
+        });
+      }
+      product.supplier = req.body.supplier.trim();
+    }
 
     if (req.body.sellingPrice !== undefined && req.body.sellingPrice !== '') {
       product.sellingPrice = Number(req.body.sellingPrice);
@@ -190,6 +276,12 @@ const updateProduct = async (req, res, next) => {
       !Number.isFinite(product.sellingPrice) ||
       !Number.isFinite(product.stock) ||
       !Number.isFinite(product.lowStockThreshold) ||
+      (product.mrp !== null &&
+        product.mrp !== undefined &&
+        (!Number.isFinite(product.mrp) || product.mrp < 0)) ||
+      !Number.isFinite(product.gstRate) ||
+      product.gstRate < 0 ||
+      product.gstRate > 100 ||
       product.sellingPrice < 0 ||
       product.stock < 0 ||
       product.lowStockThreshold < 0 ||

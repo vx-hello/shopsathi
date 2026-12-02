@@ -7,7 +7,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import Inventory from './pages/Inventory';
-import Khata from './pages/Khata';
+import Ledger from './pages/Ledger';
 import Billing from './pages/Billing';
 import Settings from './pages/Settings';
 import NotFound from './pages/NotFound';
@@ -16,6 +16,7 @@ const ROUTE_TITLES = {
   '/': 'Dashboard | ShopSathi',
   '/billing': 'Billing | ShopSathi',
   '/inventory': 'Inventory | ShopSathi',
+  '/ledger': 'Customer Credit Ledger | ShopSathi',
   '/khata': 'Customer Credit Ledger | ShopSathi',
   '/settings': 'Store Settings | ShopSathi',
   '/login': 'Login | ShopSathi',
@@ -35,6 +36,12 @@ const PageTitle = () => {
 // Public Route helper: redirects to dashboard if already authenticated
 const PublicRoute = ({ children }) => {
   const { isAuthenticated, loading } = useAuth();
+  const location = useLocation();
+  const resetParams = new URLSearchParams(location.hash.slice(1));
+  const isPasswordReset =
+    location.pathname === '/login' &&
+    resetParams.has('resetToken') &&
+    resetParams.has('userId');
 
   if (loading) {
     return (
@@ -44,7 +51,7 @@ const PublicRoute = ({ children }) => {
     );
   }
 
-  if (isAuthenticated) {
+  if (isAuthenticated && !isPasswordReset) {
     return <Navigate to="/" replace />;
   }
 
@@ -112,13 +119,14 @@ function App() {
 
               {/* Owner-Only Protected Routes */}
               <Route
-                path="/khata"
+                path="/ledger"
                 element={
                   <ProtectedRoute allowedRoles={['owner']}>
-                    <Khata />
+                    <Ledger />
                   </ProtectedRoute>
                 }
               />
+              <Route path="/khata" element={<Navigate to="/ledger" replace />} />
               <Route
                 path="/settings"
                 element={

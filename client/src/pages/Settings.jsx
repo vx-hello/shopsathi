@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { getIndianMobileError } from '../utils/phoneValidation';
+import Toast from '../components/Toast';
+import { Badge, Button, Card, Input, PageContainer } from '../components/UI';
 import {
   Store,
   Users,
@@ -15,6 +17,16 @@ import {
   RefreshCw,
 } from 'lucide-react';
 
+const GSTIN_PATTERN = /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/;
+const UPI_ID_PATTERN = /^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+$/;
+const isValidHttpsUrl = (value) => {
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
 const Settings = () => {
   const { user, updateProfile } = useAuth();
 
@@ -24,9 +36,19 @@ const Settings = () => {
     shopAddress: user?.shopAddress || '',
     name: user?.name || '',
     phone: user?.phone || '',
+    gstNumber: user?.gstNumber || '',
+    shopLogoUrl: user?.shopLogoUrl || '',
+    upiId: user?.upiId || '',
+    billFooterText: user?.billFooterText || '',
   });
   const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
   const [profilePhoneError, setProfilePhoneError] = useState('');
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  });
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
 
   // Staff Management State
   const [staffList, setStaffList] = useState([]);
@@ -51,6 +73,10 @@ const Settings = () => {
         shopAddress: user.shopAddress || '',
         name: user.name || '',
         phone: user.phone || '',
+        gstNumber: user.gstNumber || '',
+        shopLogoUrl: user.shopLogoUrl || '',
+        upiId: user.upiId || '',
+        billFooterText: user.billFooterText || '',
       });
     }
   }, [user]);
@@ -89,6 +115,20 @@ const Settings = () => {
     setProfilePhoneError(phoneError);
     if (phoneError) return;
 
+    const gstNumber = profileForm.gstNumber.trim().toUpperCase();
+    if (gstNumber && !GSTIN_PATTERN.test(gstNumber)) {
+      setFeedback({ type: 'error', message: 'Enter a valid 15-character GSTIN.' });
+      return;
+    }
+    if (profileForm.upiId.trim() && !UPI_ID_PATTERN.test(profileForm.upiId.trim())) {
+      setFeedback({ type: 'error', message: 'Enter a valid UPI ID, for example shopname@upi.' });
+      return;
+    }
+    if (profileForm.shopLogoUrl.trim() && !isValidHttpsUrl(profileForm.shopLogoUrl.trim())) {
+      setFeedback({ type: 'error', message: 'Shop logo must be a valid HTTPS URL.' });
+      return;
+    }
+
     setIsUpdatingProfile(true);
     setFeedback({ type: '', message: '' });
 
@@ -99,6 +139,37 @@ const Settings = () => {
       setFeedback({ type: 'success', message: 'Shop and Profile details updated successfully!' });
     } else {
       setFeedback({ type: 'error', message: result.message });
+    }
+  };
+
+  const handlePasswordSubmit = async (e) => {
+    e.preventDefault();
+    setFeedback({ type: '', message: '' });
+
+    if (passwordForm.newPassword.length < 6) {
+      setFeedback({ type: 'error', message: 'New password must be at least 6 characters.' });
+      return;
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setFeedback({ type: 'error', message: 'New password and confirmation do not match.' });
+      return;
+    }
+
+    setIsChangingPassword(true);
+    try {
+      const response = await api.put('/auth/change-password', {
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+      });
+      setFeedback({ type: 'success', message: response.data.message });
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message: err.response?.data?.message || 'Failed to change password.',
+      });
+    } finally {
+      setIsChangingPassword(false);
     }
   };
 
@@ -153,48 +224,38 @@ const Settings = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <PageContainer className="py-8">
       {/* Page Header */}
       <div className="mb-6">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
+        <h1 className="ui-page-title flex items-center gap-2.5 tracking-tight sm:text-3xl">
           <Store className="w-7 h-7 text-emerald-600" />
           Store Settings & Staff Management
         </h1>
-        <p className="text-sm text-slate-500 mt-1">
+        <p className="mt-1 text-base text-slate-500">
           Update your shop information and manage staff counter permissions.
         </p>
       </div>
 
-      {/* Feedback Banner */}
-      {feedback.message && (
-        <div
-          className={`mb-6 p-4 rounded-xl flex items-center justify-between gap-3 text-sm font-medium ${
-            feedback.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-              : 'bg-red-50 text-red-800 border border-red-200'
-          }`}
-        >
-          <span>{feedback.message}</span>
-          <button onClick={() => setFeedback({ type: '', message: '' })}>
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
+      <Toast
+        type={feedback.type}
+        message={feedback.message}
+        onDismiss={() => setFeedback({ type: '', message: '' })}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Left Column: Store Profile Edit (5 Cols) */}
         <div className="lg:col-span-5">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-            <h2 className="text-base font-bold text-slate-900 pb-3 border-b border-slate-100 flex items-center gap-2">
+          <Card className="p-5 sm:p-6">
+            <h2 className="ui-section-title flex items-center gap-2 border-b border-slate-100 pb-3">
               <Store className="w-5 h-5 text-emerald-600" /> Shop & Owner Profile
             </h2>
 
             <form onSubmit={handleProfileSubmit} className="space-y-4 mt-4">
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                <label className="ui-field-label mb-1.5 block">
                   Shop / Store Name *
                 </label>
-                <input
+                <Input
                   type="text"
                   required
                   value={profileForm.shopName}
@@ -202,15 +263,15 @@ const Settings = () => {
                     setProfileForm({ ...profileForm, shopName: e.target.value })
                   }
                   placeholder="e.g. Gupta General Store"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 font-semibold"
+                  className="font-semibold"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                <label className="ui-field-label mb-1.5 block">
                   Owner Full Name *
                 </label>
-                <input
+                <Input
                   type="text"
                   required
                   value={profileForm.name}
@@ -218,15 +279,14 @@ const Settings = () => {
                     setProfileForm({ ...profileForm, name: e.target.value })
                   }
                   placeholder="Owner Name"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                <label className="ui-field-label mb-1.5 block">
                   Mobile Number *
                 </label>
-                <input
+                <Input
                   type="tel"
                   required
                   value={profileForm.phone}
@@ -236,15 +296,15 @@ const Settings = () => {
                   }}
                   placeholder="10-digit mobile"
                   aria-invalid={Boolean(profilePhoneError)}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
+                  className="font-mono"
                 />
                 {profilePhoneError && (
-                  <p className="mt-1 text-xs text-red-600" role="alert">{profilePhoneError}</p>
+                  <p className="mt-1 text-sm text-red-600" role="alert">{profilePhoneError}</p>
                 )}
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                <label className="ui-field-label mb-1.5 block">
                   Shop Address (Printed on Bills)
                 </label>
                 <textarea
@@ -254,186 +314,357 @@ const Settings = () => {
                     setProfileForm({ ...profileForm, shopAddress: e.target.value })
                   }
                   placeholder="Shop No., Market road, City, State"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="ui-input min-h-24 resize-y"
+                />
+              </div>
+
+              <div>
+                <label className="ui-field-label mb-1.5 block">
+                  GSTIN (Optional)
+                </label>
+                <Input
+                  type="text"
+                  maxLength={15}
+                  autoCapitalize="characters"
+                  value={profileForm.gstNumber}
+                  onChange={(e) =>
+                    setProfileForm({ ...profileForm, gstNumber: e.target.value.toUpperCase() })
+                  }
+                  placeholder="15-character GSTIN"
+                />
+              </div>
+
+              <div>
+                <label className="ui-field-label mb-1.5 block">
+                  Shop Logo HTTPS URL (Optional)
+                </label>
+                <Input
+                  type="url"
+                  maxLength={2048}
+                  value={profileForm.shopLogoUrl}
+                  onChange={(e) =>
+                    setProfileForm({ ...profileForm, shopLogoUrl: e.target.value })
+                  }
+                  placeholder="https://example.com/shop-logo.png"
+                />
+                <p className="mt-1 text-sm text-slate-500">
+                  Use a public HTTPS image URL; file uploads are not supported.
+                </p>
+              </div>
+
+              <div>
+                <label className="ui-field-label mb-1.5 block">
+                  Store UPI ID (Optional)
+                </label>
+                <Input
+                  type="text"
+                  maxLength={254}
+                  autoComplete="off"
+                  value={profileForm.upiId}
+                  onChange={(e) => setProfileForm({ ...profileForm, upiId: e.target.value })}
+                  placeholder="shopname@upi"
+                />
+              </div>
+
+              <div>
+                <label className="ui-field-label mb-1.5 block">
+                  Bill Footer Text (Optional)
+                </label>
+                <textarea
+                  rows="2"
+                  maxLength={200}
+                  value={profileForm.billFooterText}
+                  onChange={(e) =>
+                    setProfileForm({ ...profileForm, billFooterText: e.target.value })
+                  }
+                  placeholder="Thank you for shopping with us!"
+                  className="ui-input min-h-20 resize-y"
                 />
               </div>
 
               <div className="pt-2">
-                <button
+                <Button
                   type="submit"
+                  variant="primary"
                   disabled={isUpdatingProfile}
-                  className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-xl shadow-sm transition flex items-center justify-center gap-2 disabled:opacity-50"
+                  className="w-full"
                 >
                   <Save className="w-4 h-4" />
                   {isUpdatingProfile ? 'Saving Changes...' : 'Save Store Details'}
-                </button>
+                </Button>
               </div>
             </form>
-          </div>
+          </Card>
+
+          <Card className="mt-6 p-5 sm:p-6">
+            <h2 className="ui-section-title flex items-center gap-2 border-b border-slate-100 pb-3">
+              <Lock className="h-5 w-5 text-emerald-600" /> Change Password
+            </h2>
+            <p className="mt-3 text-sm text-slate-500">
+              Existing signed-in sessions remain active until they expire.
+            </p>
+            <form onSubmit={handlePasswordSubmit} className="mt-4 space-y-4">
+              <div>
+                <label
+                  htmlFor="current-password"
+                  className="ui-field-label mb-1.5 block"
+                >
+                  Current Password
+                </label>
+                <Input
+                  id="current-password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={passwordForm.currentPassword}
+                  onChange={(e) =>
+                    setPasswordForm({ ...passwordForm, currentPassword: e.target.value })
+                  }
+                  disabled={isChangingPassword}
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="new-password"
+                  className="ui-field-label mb-1.5 block"
+                >
+                  New Password
+                </label>
+                <Input
+                  id="new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={6}
+                  required
+                  value={passwordForm.newPassword}
+                  onChange={(e) =>
+                    setPasswordForm({ ...passwordForm, newPassword: e.target.value })
+                  }
+                  disabled={isChangingPassword}
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="confirm-password"
+                  className="ui-field-label mb-1.5 block"
+                >
+                  Confirm New Password
+                </label>
+                <Input
+                  id="confirm-password"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={6}
+                  required
+                  value={passwordForm.confirmPassword}
+                  onChange={(e) =>
+                    setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })
+                  }
+                  disabled={isChangingPassword}
+                />
+              </div>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={isChangingPassword}
+                className="w-full"
+              >
+                <Lock className="h-4 w-4" />
+                {isChangingPassword ? 'Changing Password...' : 'Change Password'}
+              </Button>
+            </form>
+          </Card>
         </div>
 
         {/* Right Column: Staff Management (7 Cols) */}
         <div className="lg:col-span-7">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+          <Card className="p-5 sm:p-6">
+            <div className="flex flex-col gap-3 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <h2 className="ui-section-title flex items-center gap-2">
                   <Users className="w-5 h-5 text-emerald-600" /> Staff Counter Accounts
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="mt-1 text-sm text-slate-500">
                   Staff can generate bills & check stock, but cannot see wholesale purchase prices or store profits.
                 </p>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
                   onClick={() => fetchStaff(true)}
                   aria-label="Refresh staff list"
                   title="Refresh staff list"
-                  className="p-2 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg border border-slate-200 transition"
+                  className="min-h-[44px] min-w-[44px] p-0 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50"
                 >
                   <RefreshCw className={`w-4 h-4 ${isStaffLoading ? 'animate-spin' : ''}`} />
-                </button>
-                <button
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
                   onClick={() => setIsAddStaffOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm transition"
+                  className="text-sm"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   + Add Staff
-                </button>
+                </Button>
               </div>
             </div>
 
             {/* Staff List */}
             <div className="mt-4">
               {isStaffLoading ? (
-                <div className="p-8 text-center text-slate-500">
-                  <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-emerald-600" />
-                  Loading staff accounts...
+                <div className="space-y-3 py-2" role="status" aria-label="Loading staff accounts">
+                  {[0, 1, 2].map((row) => (
+                    <div
+                      key={row}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-4"
+                    >
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div className="h-4 w-1/3 animate-pulse rounded bg-slate-200" />
+                        <div className="h-3 w-1/2 animate-pulse rounded bg-slate-100" />
+                      </div>
+                      <div className="h-8 w-20 animate-pulse rounded bg-slate-100" />
+                    </div>
+                  ))}
                 </div>
               ) : staffLoadError ? (
-                <div className="p-8 text-center text-red-700 text-sm">
-                  <p>{staffLoadError}</p>
-                  <button
+                <div className="ui-empty-state text-red-700" role="alert">
+                  <div className="ui-empty-state-icon">
+                    <AlertCircle aria-hidden="true" className="h-6 w-6" />
+                  </div>
+                  <p className="text-base">{staffLoadError}</p>
+                  <Button
                     type="button"
+                    variant="secondary"
                     onClick={() => fetchStaff(true)}
-                    className="mt-3 font-semibold underline"
+                    className="mt-1"
                   >
                     Try again
-                  </button>
+                  </Button>
                 </div>
               ) : staffList.length === 0 ? (
-                <div className="p-8 text-center text-slate-400 text-xs">
-                  No staff members created yet. Click "+ Add Staff" to create counter logins for your store assistants.
+                <div className="ui-empty-state">
+                  <div className="ui-empty-state-icon">
+                    <Users aria-hidden="true" className="h-6 w-6" />
+                  </div>
+                  <p className="text-base text-slate-600">
+                    No staff members created yet. Click "+ Add Staff" to create counter logins for your store assistants.
+                  </p>
                 </div>
               ) : (
-                <div className="divide-y divide-slate-100">
+                <div className="grid gap-3 pt-4 lg:gap-0">
                   {staffList.map((st) => (
-                    <div
+                    <Card
+                      as="article"
                       key={st._id}
-                      className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center sm:p-5 lg:rounded-none lg:border-0 lg:border-b lg:shadow-none"
                     >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-sm text-slate-900">{st.name}</span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                              st.isActive
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-red-100 text-red-800'
-                            }`}
-                          >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-base font-bold text-slate-900">{st.name}</span>
+                          <Badge variant={st.isActive ? 'success' : 'danger'} className="uppercase tracking-wider">
                             {st.isActive ? 'Active' : 'Deactivated'}
-                          </span>
+                          </Badge>
                         </div>
-                        <div className="flex items-center gap-3 text-xs text-slate-500 mt-1 font-mono">
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 break-all font-mono text-sm text-slate-600">
                           <span>{st.email}</span>
-                          <span>•</span>
+                          <span className="hidden sm:inline">•</span>
                           <span>{st.phone}</span>
                         </div>
                       </div>
 
                       <div className="flex items-center gap-2">
-                        <button
+                        <Button
+                          type="button"
+                          variant={st.isActive ? 'danger' : 'secondary'}
                           onClick={() => handleToggleStatus(st._id, st.isActive, st.name)}
-                          className={`px-2.5 py-1 text-xs font-semibold rounded-lg border transition ${
-                            st.isActive
-                              ? 'text-red-700 bg-red-50 hover:bg-red-100 border-red-200'
-                              : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200'
-                          }`}
+                          className={`text-sm ${st.isActive ? '' : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'}`}
                         >
                           {st.isActive ? 'Deactivate' : 'Activate'}
-                        </button>
+                        </Button>
 
-                        <button
+                        <Button
+                          type="button"
+                          variant="ghost"
                           onClick={() => handleDeleteStaff(st._id, st.name)}
-                          className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
+                          aria-label={`Delete ${st.name} staff account`}
                           title="Delete staff account"
+                          className="min-h-[44px] min-w-[44px] p-0 text-slate-500 hover:text-red-700 hover:bg-red-50"
                         >
                           <Trash2 className="w-4 h-4" />
-                        </button>
+                        </Button>
                       </div>
-                    </div>
+                    </Card>
                   ))}
                 </div>
               )}
             </div>
-          </div>
+          </Card>
         </div>
       </div>
 
       {/* Add Staff Modal */}
       {isAddStaffOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-md rounded-2xl shadow-xl border border-slate-200 p-6">
+          <Card
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-staff-title"
+            className="max-h-[90vh] w-full max-w-md overflow-y-auto p-5 sm:p-6"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <h3 id="add-staff-title" className="ui-section-title flex items-center gap-2">
                 <UserPlus className="w-5 h-5 text-emerald-600" />
                 Add Staff Member
               </h3>
-              <button
+              <Button
+                type="button"
+                variant="ghost"
                 onClick={() => setIsAddStaffOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
+                aria-label="Close add staff form"
+                className="min-h-[44px] min-w-[44px] p-0 text-slate-500"
               >
-                <X className="w-5 h-5" />
-              </button>
+                <X className="h-5 w-5" />
+              </Button>
             </div>
 
             <form onSubmit={handleAddStaffSubmit} className="space-y-4 mt-4">
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                <label htmlFor="settings-staff-name" className="ui-field-label mb-1.5 block">
                   Staff Full Name *
                 </label>
-                <input
+                <Input
+                  id="settings-staff-name"
                   type="text"
                   required
                   value={staffForm.name}
                   onChange={(e) => setStaffForm({ ...staffForm, name: e.target.value })}
                   placeholder="e.g. Suresh Kumar"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                <label htmlFor="settings-staff-email" className="ui-field-label mb-1.5 block">
                   Staff Login Email *
                 </label>
-                <input
+                <Input
+                  id="settings-staff-email"
                   type="email"
                   required
                   value={staffForm.email}
                   onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })}
                   placeholder="suresh@yourstore.com"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                <label htmlFor="settings-staff-phone" className="ui-field-label mb-1.5 block">
                   Mobile Number *
                 </label>
-                <input
+                <Input
+                  id="settings-staff-phone"
                   type="tel"
                   required
                   value={staffForm.phone}
@@ -443,48 +674,48 @@ const Settings = () => {
                   }}
                   placeholder="9876501234"
                   aria-invalid={Boolean(staffPhoneError)}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
+                  className="font-mono"
                 />
                 {staffPhoneError && (
-                  <p className="mt-1 text-xs text-red-600" role="alert">{staffPhoneError}</p>
+                  <p className="mt-1 text-sm text-red-600" role="alert">{staffPhoneError}</p>
                 )}
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                <label htmlFor="settings-staff-password" className="ui-field-label mb-1.5 block">
                   Assign Password * (Min 6 chars)
                 </label>
-                <input
+                <Input
+                  id="settings-staff-password"
                   type="password"
                   required
                   minLength={6}
                   value={staffForm.password}
                   onChange={(e) => setStaffForm({ ...staffForm, password: e.target.value })}
                   placeholder="••••••••"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
 
-              <div className="pt-2 flex justify-end gap-2 border-t border-slate-100">
-                <button
+              <div className="flex flex-col-reverse justify-end gap-2 border-t border-slate-100 pt-2 sm:flex-row">
+                <Button
                   type="button"
+                  variant="secondary"
                   onClick={() => setIsAddStaffOpen(false)}
-                  className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-xl"
                 >
                   Cancel
-                </button>
-                <button
+                </Button>
+                <Button
                   type="submit"
-                  className="px-5 py-2 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm"
+                  variant="primary"
                 >
                   Create Staff Account
-                </button>
+                </Button>
               </div>
             </form>
-          </div>
+          </Card>
         </div>
       )}
-    </div>
+    </PageContainer>
   );
 };
 

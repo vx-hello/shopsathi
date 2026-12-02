@@ -1,9 +1,38 @@
+const crypto = require('crypto');
+const mongoose = require('mongoose');
 const User = require('../models/User');
 const Bill = require('../models/Bill');
 const Product = require('../models/Product');
 const generateToken = require('../utils/generateToken');
 const escapeRegex = require('../utils/escapeRegex');
 const isValidIndianMobile = require('../utils/isValidIndianMobile');
+const sendPasswordResetEmail = require('../utils/emailService');
+
+const GSTIN_PATTERN = /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/;
+const UPI_ID_PATTERN = /^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+$/;
+const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000;
+const PASSWORD_RESET_MESSAGE =
+  'If an active account matches that email, a password reset link will be sent shortly.';
+const isValidHttpsUrl = (value) => {
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
+const createPasswordResetUrl = (userId, token) => {
+  const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+  const resetUrl = new URL('/login', clientUrl);
+  if (process.env.NODE_ENV === 'production' && resetUrl.protocol !== 'https:') {
+    throw new Error('CLIENT_URL must use HTTPS in production.');
+  }
+  resetUrl.hash = new URLSearchParams({
+    resetToken: token,
+    userId: String(userId),
+  }).toString();
+  return resetUrl.toString();
+};
 
 /**
  * @desc    Register a new user (Shop Owner or Staff linked to Owner)
@@ -42,6 +71,10 @@ const register = async (req, res, next) => {
     let finalCustomCategories = [];
     let finalHiddenCategories = [];
     let finalShopAddress = shopAddress ? shopAddress.trim() : '';
+    let finalGstNumber = '';
+    let finalShopLogoUrl = '';
+    let finalUpiId = '';
+    let finalBillFooterText = '';
 
     if (userRole === 'owner') {
       if (!finalShopName) {
@@ -87,6 +120,10 @@ const register = async (req, res, next) => {
       finalCustomCategories = owner.customCategories || [];
       finalHiddenCategories = owner.hiddenCategories || [];
       finalShopAddress = owner.shopAddress || '';
+      finalGstNumber = owner.gstNumber || '';
+      finalShopLogoUrl = owner.shopLogoUrl || '';
+      finalUpiId = owner.upiId || '';
+      finalBillFooterText = owner.billFooterText || '';
     }
 
     // Check if user already exists with email
@@ -110,6 +147,10 @@ const register = async (req, res, next) => {
       customCategories: finalCustomCategories,
       hiddenCategories: finalHiddenCategories,
       shopAddress: finalShopAddress,
+      gstNumber: finalGstNumber,
+      shopLogoUrl: finalShopLogoUrl,
+      upiId: finalUpiId,
+      billFooterText: finalBillFooterText,
       ownerId,
       isActive: true,
     });
@@ -133,6 +174,10 @@ const register = async (req, res, next) => {
         customCategories: user.customCategories,
         hiddenCategories: user.hiddenCategories,
         shopAddress: user.shopAddress,
+        gstNumber: user.gstNumber,
+        shopLogoUrl: user.shopLogoUrl,
+        upiId: user.upiId,
+        billFooterText: user.billFooterText,
         ownerId: user.ownerId,
         createdAt: user.createdAt,
       },
@@ -212,12 +257,111 @@ const login = async (req, res, next) => {
         customCategories: user.customCategories,
         hiddenCategories: user.hiddenCategories,
         shopAddress: user.shopAddress,
+        gstNumber: user.gstNumber,
+        shopLogoUrl: user.shopLogoUrl,
+        upiId: user.upiId,
+        billFooterText: user.billFooterText,
         ownerId: user.ownerId,
         createdAt: user.createdAt,
       },
     });
   } catch (error) {
     next(error);
+  }
+};
+
+const requestPasswordReset = async (req, res, next) => {
+  try {
+    const email =
+      req.body && typeof req.body.email === 'string'
+        ? req.body.email.trim().toLowerCase()
+        : '';
+
+    if (email && email.length <= 254) {
+      const user = await User.findOne({ email, isActive: true });
+      if (user) {
+        const token = crypto.randomBytes(32).toString('hex');
+        user.passwordResetTokenHash = crypto.createHash('sha256').update(token).digest('hex');
+        user.passwordResetExpiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS);
+        await user.save();
+
+        try {
+          await sendPasswordResetEmail(
+            user.email,
+            createPasswordResetUrl(user._id, token)
+          );
+        } catch (emailError) {
+          console.error(
+            '[ShopSathi] Password reset email delivery failed:',
+            emailError.message
+          );
+        }
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: PASSWORD_RESET_MESSAGE,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const resetPassword = async (req, res, next) => {
+  try {
+    const { token, userId, newPassword } = req.body || {};
+    if (
+      typeof token !== 'string' ||
+      !/^[a-f0-9]{64}$/i.test(token) ||
+      typeof userId !== 'string' ||
+      !mongoose.isValidObjectId(userId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'This password reset link is invalid or expired. Request a new one.',
+      });
+    }
+    if (typeof newPassword !== 'string' || newPassword.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'New password must be at least 6 characters.',
+      });
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const user = await User.findOneAndUpdate(
+      {
+        _id: userId,
+        passwordResetTokenHash: tokenHash,
+        passwordResetExpiresAt: { $gt: new Date() },
+        isActive: true,
+      },
+      {
+        $unset: {
+          passwordResetTokenHash: 1,
+          passwordResetExpiresAt: 1,
+        },
+      },
+      { new: true }
+    );
+
+    if (!user) {
+      return res.status(400).json({
+        success: false,
+        message: 'This password reset link is invalid or expired. Request a new one.',
+      });
+    }
+
+    user.password = newPassword;
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Password reset successfully. You can now sign in.',
+    });
+  } catch (error) {
+    return next(error);
   }
 };
 
@@ -250,7 +394,83 @@ const updateProfile = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    const { name, phone, shopName, shopType, customCategories, hiddenCategories, shopAddress } = req.body;
+    const {
+      name,
+      phone,
+      shopName,
+      shopType,
+      customCategories,
+      hiddenCategories,
+      shopAddress,
+      gstNumber,
+      shopLogoUrl,
+      upiId,
+      billFooterText,
+    } = req.body;
+
+    const storeSettings = { gstNumber, shopLogoUrl, upiId, billFooterText };
+    if (
+      user.role !== 'owner' &&
+      Object.values(storeSettings).some((value) => value !== undefined)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the shop owner can update store billing details.',
+      });
+    }
+
+    for (const [field, value] of Object.entries(storeSettings)) {
+      if (value !== undefined && typeof value !== 'string') {
+        return res.status(400).json({
+          success: false,
+          message: `${field} must be text.`,
+        });
+      }
+    }
+
+    const normalizedGstNumber =
+      gstNumber === undefined ? undefined : gstNumber.trim().toUpperCase();
+    const normalizedShopLogoUrl = shopLogoUrl === undefined ? undefined : shopLogoUrl.trim();
+    const normalizedUpiId = upiId === undefined ? undefined : upiId.trim();
+    const normalizedBillFooterText =
+      billFooterText === undefined ? undefined : billFooterText.trim();
+
+    if (normalizedGstNumber && !GSTIN_PATTERN.test(normalizedGstNumber)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Enter a valid 15-character GSTIN.',
+      });
+    }
+    if (normalizedShopLogoUrl && normalizedShopLogoUrl.length > 2048) {
+      return res.status(400).json({
+        success: false,
+        message: 'Shop logo URL cannot exceed 2048 characters.',
+      });
+    }
+    if (normalizedShopLogoUrl && !isValidHttpsUrl(normalizedShopLogoUrl)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Shop logo must be a valid HTTPS URL.',
+      });
+    }
+    if (normalizedUpiId && normalizedUpiId.length > 254) {
+      return res.status(400).json({
+        success: false,
+        message: 'UPI ID cannot exceed 254 characters.',
+      });
+    }
+    if (normalizedUpiId && !UPI_ID_PATTERN.test(normalizedUpiId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Enter a valid UPI ID, for example shopname@upi.',
+      });
+    }
+    if (normalizedBillFooterText && normalizedBillFooterText.length > 200) {
+      return res.status(400).json({
+        success: false,
+        message: 'Bill footer text cannot exceed 200 characters.',
+      });
+    }
 
     if (phone !== undefined && !isValidIndianMobile(phone)) {
       return res.status(400).json({
@@ -372,6 +592,27 @@ const updateProfile = async (req, res, next) => {
           { hiddenCategories: normalizedHiddenCategories }
         );
       }
+
+      const updatedStoreSettings = {};
+      if (normalizedGstNumber !== undefined) {
+        user.gstNumber = normalizedGstNumber;
+        updatedStoreSettings.gstNumber = normalizedGstNumber;
+      }
+      if (normalizedShopLogoUrl !== undefined) {
+        user.shopLogoUrl = normalizedShopLogoUrl;
+        updatedStoreSettings.shopLogoUrl = normalizedShopLogoUrl;
+      }
+      if (normalizedUpiId !== undefined) {
+        user.upiId = normalizedUpiId;
+        updatedStoreSettings.upiId = normalizedUpiId;
+      }
+      if (normalizedBillFooterText !== undefined) {
+        user.billFooterText = normalizedBillFooterText;
+        updatedStoreSettings.billFooterText = normalizedBillFooterText;
+      }
+      if (Object.keys(updatedStoreSettings).length > 0) {
+        await User.updateMany({ ownerId: user._id }, { $set: updatedStoreSettings });
+      }
     }
 
     await user.save();
@@ -390,8 +631,53 @@ const updateProfile = async (req, res, next) => {
         customCategories: user.customCategories,
         hiddenCategories: user.hiddenCategories,
         shopAddress: user.shopAddress,
+        gstNumber: user.gstNumber,
+        shopLogoUrl: user.shopLogoUrl,
+        upiId: user.upiId,
+        billFooterText: user.billFooterText,
         ownerId: user.ownerId,
       },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const changePassword = async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (typeof currentPassword !== 'string' || typeof newPassword !== 'string') {
+      return res.status(400).json({
+        success: false,
+        message: 'Enter your current password and a new password.',
+      });
+    }
+    if (newPassword.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'New password must be at least 6 characters.',
+      });
+    }
+
+    const user = await User.findById(req.user._id).select('+password');
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found.' });
+    }
+    if (!(await user.matchPassword(currentPassword))) {
+      return res.status(400).json({
+        success: false,
+        message: 'Current password is incorrect.',
+      });
+    }
+
+    user.password = newPassword;
+    user.passwordResetTokenHash = undefined;
+    user.passwordResetExpiresAt = undefined;
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Password changed successfully.',
     });
   } catch (error) {
     next(error);
@@ -488,6 +774,10 @@ const createShopStaff = async (req, res, next) => {
       customCategories: req.user.customCategories || [],
       hiddenCategories: req.user.hiddenCategories || [],
       shopAddress: req.user.shopAddress || '',
+      gstNumber: req.user.gstNumber || '',
+      shopLogoUrl: req.user.shopLogoUrl || '',
+      upiId: req.user.upiId || '',
+      billFooterText: req.user.billFooterText || '',
       ownerId: req.user._id,
       isActive: true,
     });
@@ -568,8 +858,11 @@ const deleteStaff = async (req, res, next) => {
 module.exports = {
   register,
   login,
+  requestPasswordReset,
+  resetPassword,
   getMe,
   updateProfile,
+  changePassword,
   getShopStaff,
   createShopStaff,
   toggleStaffStatus,

@@ -31,6 +31,14 @@ const userSchema = new mongoose.Schema(
       minlength: [6, 'Password must be at least 6 characters'],
       select: false,
     },
+    passwordResetTokenHash: {
+      type: String,
+      select: false,
+    },
+    passwordResetExpiresAt: {
+      type: Date,
+      select: false,
+    },
     role: {
       type: String,
       enum: {
@@ -66,6 +74,31 @@ const userSchema = new mongoose.Schema(
     shopAddress: {
       type: String,
       trim: true,
+      default: '',
+    },
+    gstNumber: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      maxlength: [15, 'GSTIN cannot exceed 15 characters'],
+      default: '',
+    },
+    shopLogoUrl: {
+      type: String,
+      trim: true,
+      maxlength: [2048, 'Shop logo URL cannot exceed 2048 characters'],
+      default: '',
+    },
+    upiId: {
+      type: String,
+      trim: true,
+      maxlength: [254, 'UPI ID cannot exceed 254 characters'],
+      default: '',
+    },
+    billFooterText: {
+      type: String,
+      trim: true,
+      maxlength: [200, 'Bill footer cannot exceed 200 characters'],
       default: '',
     },
     ownerId: {

@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { getIndianMobileError } from '../utils/phoneValidation';
+import { Button, Card, Input, PageContainer } from '../components/UI';
 import {
   Receipt,
   Search,
@@ -16,14 +18,65 @@ import {
   CreditCard,
   QrCode,
   BookOpen,
+  Pause,
+  Play,
+  MessageCircle,
   X,
   AlertCircle,
   UserPlus,
   Phone,
 } from 'lucide-react';
 
+const UPI_ID_PATTERN = /^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+$/;
+const BILL_HISTORY_PAGE_SIZE = 10;
+const focusNextBillingField = (event) => {
+  if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+
+  const nextFieldId = event.currentTarget.dataset.enterNext;
+  const nextField = nextFieldId ? document.getElementById(nextFieldId) : null;
+  if (!nextField || nextField.disabled) return;
+
+  event.preventDefault();
+  nextField.focus();
+};
+
+const isValidHeldBill = (bill) =>
+  bill &&
+  typeof bill.id === 'string' &&
+  Number.isFinite(Date.parse(bill.heldAt)) &&
+  typeof bill.walkinName === 'string' &&
+  typeof bill.walkinPhone === 'string' &&
+  Number.isFinite(Number(bill.discount)) &&
+  (bill.discountType === undefined || ['amount', 'percent'].includes(bill.discountType)) &&
+  (bill.gstRate === undefined ||
+    (Number.isFinite(Number(bill.gstRate)) &&
+      Number(bill.gstRate) >= 0 &&
+      Number(bill.gstRate) <= 100)) &&
+  ['CASH', 'UPI', 'UDHAAR'].includes(bill.paymentMethod) &&
+  Number.isFinite(Number(bill.paidAmount)) &&
+  typeof bill.notes === 'string' &&
+  typeof bill.upiId === 'string' &&
+  (bill.selectedCustomer === null ||
+    (bill.selectedCustomer &&
+      typeof bill.selectedCustomer.name === 'string' &&
+      typeof bill.selectedCustomer.phone === 'string')) &&
+  Array.isArray(bill.cart) &&
+  bill.cart.length > 0 &&
+  bill.cart.every(
+    (item) =>
+      item &&
+      typeof item.name === 'string' &&
+      typeof item.unit === 'string' &&
+      Number.isFinite(Number(item.quantity)) &&
+      Number.isFinite(Number(item.unitPrice)) &&
+      Number.isFinite(Number(item.total))
+  );
+
 const Billing = () => {
   const { user } = useAuth();
+  const heldBillsStorageKey = user?.email
+    ? `shopsathi:held-bills:${encodeURIComponent(user.email.toLowerCase())}`
+    : null;
 
   // Inventory & Customers for picking
   const [products, setProducts] = useState([]);
@@ -36,9 +89,12 @@ const Billing = () => {
   const [walkinName, setWalkinName] = useState('');
   const [walkinPhone, setWalkinPhone] = useState('');
   const [discount, setDiscount] = useState(0);
+  const [discountType, setDiscountType] = useState('amount');
+  const [gstRate, setGstRate] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState('CASH'); // CASH, UPI, customer credit
   const [paidAmount, setPaidAmount] = useState('');
   const [notes, setNotes] = useState('');
+  const [upiId, setUpiId] = useState(user?.upiId || '');
 
   // Quick Customer Creation Modal State
   const [isAddCustomerOpen, setIsAddCustomerOpen] = useState(false);
@@ -53,6 +109,25 @@ const Billing = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdBill, setCreatedBill] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [isBillHistoryOpen, setIsBillHistoryOpen] = useState(false);
+  const [billHistory, setBillHistory] = useState([]);
+  const [billHistorySearch, setBillHistorySearch] = useState('');
+  const [billHistoryPage, setBillHistoryPage] = useState(1);
+  const [billHistoryTotal, setBillHistoryTotal] = useState(0);
+  const [selectedHistoryBill, setSelectedHistoryBill] = useState(null);
+  const [isBillHistoryLoading, setIsBillHistoryLoading] = useState(false);
+  const [billHistoryError, setBillHistoryError] = useState('');
+  const [heldBillsState, setHeldBillsState] = useState({
+    storageKey: null,
+    bills: [],
+    isLoaded: false,
+  });
+  const heldBills =
+    heldBillsState.storageKey === heldBillsStorageKey ? heldBillsState.bills : [];
+  const heldBillsReady =
+    Boolean(heldBillsStorageKey) &&
+    heldBillsState.storageKey === heldBillsStorageKey &&
+    heldBillsState.isLoaded;
 
   // Custom Item Modal
   const [isCustomItemOpen, setIsCustomItemOpen] = useState(false);
@@ -77,6 +152,90 @@ const Billing = () => {
     };
     loadInitialData();
   }, []);
+
+  useEffect(() => {
+    if (!heldBillsStorageKey) {
+      setHeldBillsState({ storageKey: null, bills: [], isLoaded: false });
+      return;
+    }
+
+    try {
+      const savedBills = sessionStorage.getItem(heldBillsStorageKey);
+      const parsedBills = savedBills ? JSON.parse(savedBills) : [];
+      if (!Array.isArray(parsedBills) || !parsedBills.every(isValidHeldBill)) {
+        throw new Error('Saved held bills have an invalid format.');
+      }
+      setHeldBillsState({
+        storageKey: heldBillsStorageKey,
+        bills: parsedBills,
+        isLoaded: true,
+      });
+    } catch (error) {
+      console.error('Failed to load held bills:', error);
+      setHeldBillsState({
+        storageKey: heldBillsStorageKey,
+        bills: [],
+        isLoaded: false,
+      });
+      setErrorMsg('Held bills could not be read from this browser tab. They were not changed.');
+    }
+  }, [heldBillsStorageKey]);
+
+  useEffect(() => {
+    if (
+      !heldBillsStorageKey ||
+      heldBillsState.storageKey !== heldBillsStorageKey ||
+      !heldBillsState.isLoaded
+    ) {
+      return;
+    }
+
+    try {
+      sessionStorage.setItem(heldBillsStorageKey, JSON.stringify(heldBillsState.bills));
+    } catch (error) {
+      console.error('Failed to save held bills:', error);
+      setErrorMsg('Held bills could not be saved in this browser tab.');
+    }
+  }, [heldBillsStorageKey, heldBillsState]);
+
+  useEffect(() => {
+    if (!isBillHistoryOpen) return undefined;
+
+    let isActive = true;
+    setIsBillHistoryLoading(true);
+    setBillHistoryError('');
+    const timer = setTimeout(async () => {
+      try {
+        const response = await api.get('/bills', {
+          params: {
+            page: billHistoryPage,
+            limit: BILL_HISTORY_PAGE_SIZE,
+            ...(billHistorySearch.trim() ? { search: billHistorySearch.trim() } : {}),
+          },
+        });
+        if (!Array.isArray(response.data.data) || !Number.isFinite(Number(response.data.total))) {
+          throw new Error('Bill history response has an invalid format.');
+        }
+        if (!isActive) return;
+        setBillHistory(response.data.data);
+        setBillHistoryTotal(Number(response.data.total));
+      } catch (error) {
+        console.error('Failed to load bill history:', error);
+        if (!isActive) return;
+        setBillHistory([]);
+        setBillHistoryTotal(0);
+        setSelectedHistoryBill(null);
+        setBillHistoryError(error.response?.data?.message || 'Failed to load bill history.');
+      } finally {
+        if (isActive) setIsBillHistoryLoading(false);
+      }
+    }, billHistorySearch.trim() ? 250 : 0);
+
+    return () => {
+      isActive = false;
+      clearTimeout(timer);
+    };
+  }, [isBillHistoryOpen, billHistoryPage, billHistorySearch]);
 
   // Filter products by search
   const filteredProducts = products.filter(
@@ -195,14 +354,126 @@ const Billing = () => {
     setCart((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const handleHoldBill = () => {
+    if (!heldBillsReady || !heldBillsStorageKey) {
+      setErrorMsg('Held bills are not ready. Please wait and try again.');
+      return;
+    }
+    if (cart.length === 0) {
+      setErrorMsg('Add at least one item before holding a bill.');
+      return;
+    }
+
+    const heldBill = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      heldAt: new Date().toISOString(),
+      cart,
+      selectedCustomer,
+      walkinName,
+      walkinPhone,
+      discount,
+      discountType,
+      gstRate,
+      paymentMethod,
+      paidAmount,
+      notes,
+      upiId,
+    };
+
+    setHeldBillsState((current) => ({
+      ...current,
+      bills: [heldBill, ...current.bills],
+    }));
+    setCart([]);
+    setSelectedCustomer(null);
+    setWalkinName('');
+    setWalkinPhone('');
+    setDiscount(0);
+    setDiscountType('amount');
+    setGstRate(0);
+    setPaidAmount('');
+    setNotes('');
+    setUpiId(user?.upiId || '');
+    setErrorMsg('');
+  };
+
+  const handleResumeHeldBill = (billId) => {
+    if (cart.length > 0) {
+      setErrorMsg('Hold the current bill before resuming another one.');
+      return;
+    }
+
+    const heldBill = heldBills.find((bill) => bill.id === billId);
+    if (!heldBill) return;
+
+    setCart(heldBill.cart);
+    setSelectedCustomer(heldBill.selectedCustomer);
+    setWalkinName(heldBill.walkinName);
+    setWalkinPhone(heldBill.walkinPhone);
+    setDiscount(heldBill.discount);
+    setDiscountType(heldBill.discountType || 'amount');
+    setGstRate(heldBill.gstRate ?? 0);
+    setPaymentMethod(heldBill.paymentMethod);
+    setPaidAmount(heldBill.paidAmount);
+    setNotes(heldBill.notes);
+    setUpiId(heldBill.upiId);
+    setHeldBillsState((current) => ({
+      ...current,
+      bills: current.bills.filter((bill) => bill.id !== billId),
+    }));
+    setErrorMsg('');
+  };
+
   // Totals
   const subtotal = cart.reduce((sum, item) => sum + item.total, 0);
-  const grandTotal = Math.max(0, subtotal - (Number(discount) || 0));
+  const discountAmount =
+    discountType === 'percent'
+      ? Number(((subtotal * (Number(discount) || 0)) / 100).toFixed(2))
+      : Number(discount) || 0;
+  const taxableAmount = Math.max(0, subtotal - discountAmount);
+  const taxAmount = Number(
+    ((taxableAmount * (Number(gstRate) || 0)) / 100).toFixed(2)
+  );
+  const grandTotal = Math.max(0, taxableAmount + taxAmount);
+  const normalizedUpiId = upiId.trim();
+  const isValidUpiId = UPI_ID_PATTERN.test(normalizedUpiId);
+  const upiPaymentUri =
+    isValidUpiId && grandTotal > 0
+      ? `upi://pay?${new URLSearchParams({
+          pa: normalizedUpiId,
+          pn: user?.shopName || 'ShopSathi Store',
+          am: grandTotal.toFixed(2),
+          cu: 'INR',
+          tn: 'ShopSathi bill',
+        }).toString()}`
+      : '';
 
   const handleCheckout = async () => {
     setErrorMsg('');
     if (cart.length === 0) {
       setErrorMsg('Please add at least one product to the bill.');
+      return;
+    }
+
+    const discountValue = Number(discount);
+    if (
+      !Number.isFinite(discountValue) ||
+      discountValue < 0 ||
+      (discountType === 'percent'
+        ? discountValue > 100
+        : discountAmount > subtotal)
+    ) {
+      setErrorMsg(
+        discountType === 'percent'
+          ? 'Discount percentage must be between 0 and 100.'
+          : 'Discount cannot exceed the bill subtotal.'
+      );
+      return;
+    }
+
+    const gstRateValue = Number(gstRate);
+    if (!Number.isFinite(gstRateValue) || gstRateValue < 0 || gstRateValue > 100) {
+      setErrorMsg('GST percentage must be between 0 and 100.');
       return;
     }
 
@@ -230,8 +501,8 @@ const Billing = () => {
         customerName: selectedCustomer ? selectedCustomer.name : walkinName || 'Walk-in Customer',
         customerPhone: selectedCustomer ? selectedCustomer.phone : walkinPhone || '',
         items: cart,
-        discount: Number(discount) || 0,
-        tax: 0,
+        discount: discountAmount,
+        tax: taxAmount,
         paymentMethod,
         paidAmount: paymentMethod === 'UDHAAR' ? Number(paidAmount) || 0 : grandTotal,
         notes,
@@ -246,11 +517,14 @@ const Billing = () => {
       // Reset cart and fields
       setCart([]);
       setDiscount(0);
+      setDiscountType('amount');
+      setGstRate(0);
       setPaidAmount('');
       setNotes('');
       setWalkinName('');
       setWalkinPhone('');
       setSelectedCustomer(null);
+      setUpiId(user?.upiId || '');
     } catch (err) {
       setErrorMsg(err.response?.data?.message || 'Failed to complete bill.');
     } finally {
@@ -262,67 +536,198 @@ const Billing = () => {
     window.print();
   };
 
+  const handleShareWhatsApp = () => {
+    const itemLines = createdBill.items.map(
+      (item) => `- ${item.name} (${item.quantity} ${item.unit}): ₹${Number(item.total).toFixed(2)}`
+    );
+    const message = [
+      `*${user?.shopName || 'ShopSathi Store'}*`,
+      `Bill: ${createdBill.invoiceNumber}`,
+      `Date: ${new Date(createdBill.createdAt).toLocaleDateString('en-IN')}`,
+      `Customer: ${createdBill.customerName || 'Walk-in Customer'}`,
+      '',
+      'Items:',
+      ...itemLines,
+      '',
+      `Subtotal: ₹${Number(createdBill.subtotal).toFixed(2)}`,
+      ...(createdBill.discount > 0 ? [`Discount: -₹${Number(createdBill.discount).toFixed(2)}`] : []),
+      ...(Number(createdBill.tax) > 0
+        ? [`GST: ₹${Number(createdBill.tax).toFixed(2)}`]
+        : []),
+      `Total: ₹${Number(createdBill.totalAmount).toFixed(2)}`,
+      `Payment: ${createdBill.paymentMethod}`,
+      'Thank you for shopping with us!',
+    ].join('\n');
+    const phoneDigits = String(createdBill.customerPhone || '').replace(/\D/g, '');
+    const whatsappNumber =
+      phoneDigits.length === 10
+        ? `91${phoneDigits}`
+        : phoneDigits.length === 12 && phoneDigits.startsWith('91')
+          ? phoneDigits
+          : '';
+    const shareUrl = new URL(
+      whatsappNumber ? `https://wa.me/${whatsappNumber}` : 'https://wa.me/'
+    );
+    shareUrl.searchParams.set('text', message);
+    window.open(shareUrl.toString(), '_blank', 'noopener,noreferrer');
+  };
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <PageContainer className="pb-36 pt-8 lg:pb-8">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
+          <h1 className="ui-page-title flex items-center gap-2.5 tracking-tight sm:text-3xl">
             <Receipt className="w-7 h-7 text-emerald-600" />
             POS Billing Counter
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="mt-1 text-base text-slate-500">
             Generate quick bills using cash, UPI, or customer credit.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              setBillHistorySearch('');
+              setBillHistoryPage(1);
+              setSelectedHistoryBill(null);
+              setIsBillHistoryOpen(true);
+            }}
+            className="text-sm"
+          >
+            <Receipt className="w-4 h-4 text-emerald-600" />
+            Bill History
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
             onClick={() => setIsAddCustomerOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold rounded-xl text-xs border border-emerald-200 transition"
+            className="border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-300 hover:bg-emerald-100 text-sm"
           >
             <UserPlus className="w-4 h-4 text-emerald-600" />
             + New Customer
-          </button>
-          <button
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
             onClick={() => setIsCustomItemOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition"
+            className="bg-slate-100 text-slate-700 hover:bg-slate-200 text-sm"
           >
             <Plus className="w-4 h-4" />
             + Custom Loose Item
-          </button>
+          </Button>
         </div>
       </div>
 
       {errorMsg && (
-        <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm flex items-center gap-2 animate-fadeIn">
+        <div className="mb-6 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-base text-red-700" role="alert">
           <AlertCircle className="w-5 h-5 shrink-0" />
           <span>{errorMsg}</span>
         </div>
       )}
 
+      {heldBillsStorageKey && !heldBillsReady && !errorMsg && (
+        <div
+          className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2"
+          role="status"
+          aria-label="Loading held bills"
+        >
+          {[0, 1].map((row) => (
+            <div key={row} className="rounded-xl border border-amber-100 bg-amber-50/50 p-4">
+              <div className="h-4 w-2/3 animate-pulse rounded bg-amber-100" />
+              <div className="mt-2 h-3 w-1/3 animate-pulse rounded bg-amber-100" />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {heldBills.length > 0 && (
+        <section className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-bold text-amber-950">Held Bills ({heldBills.length})</h2>
+            <p className="text-[11px] text-amber-800">
+              Kept in this browser tab until it is closed.
+            </p>
+          </div>
+          <div className="space-y-2">
+            {heldBills.map((bill) => {
+              const billSubtotal = bill.cart.reduce(
+                (sum, item) => sum + Number(item.total),
+                0
+              );
+              const billDiscountAmount =
+                bill.discountType === 'percent'
+                  ? Number(
+                      ((billSubtotal * (Number(bill.discount) || 0)) / 100).toFixed(2)
+                    )
+                  : Number(bill.discount) || 0;
+              const billTaxableAmount = Math.max(0, billSubtotal - billDiscountAmount);
+              const billTaxAmount = Number(
+                ((billTaxableAmount * (Number(bill.gstRate) || 0)) / 100).toFixed(2)
+              );
+              const billTotal = billTaxableAmount + billTaxAmount;
+              const customerName =
+                bill.selectedCustomer?.name || bill.walkinName || 'Walk-in Customer';
+
+              return (
+                <div
+                  key={bill.id}
+                  className="flex flex-col gap-2 rounded-xl border border-amber-100 bg-white p-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="text-xs text-slate-700">
+                    <p className="font-bold">{customerName}</p>
+                    <p className="text-slate-500">
+                      {bill.cart.length} item(s) · ₹{billTotal.toFixed(2)} ·{' '}
+                      {new Date(bill.heldAt).toLocaleString('en-IN')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleResumeHeldBill(bill.id)}
+                    disabled={!heldBillsReady || cart.length > 0}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    Resume
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          {cart.length > 0 && (
+            <p className="mt-2 text-[11px] text-amber-800">
+              Hold the current cart before resuming a held bill.
+            </p>
+          )}
+        </section>
+      )}
+
       {/* Main POS Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 gap-6 pb-4 lg:grid-cols-12 lg:pb-0">
         {/* Left 7 Columns: Product Selection Catalog */}
         <div className="lg:col-span-7 space-y-4">
           {/* Customer Selection Card */}
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <Card className="p-4">
             <div className="flex items-center justify-between mb-2">
-              <span className="block text-xs font-bold uppercase tracking-wider text-slate-700">
+              <span className="ui-field-label block">
                 Customer Details
               </span>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
                 onClick={() => setIsAddCustomerOpen(true)}
-                className="text-xs text-emerald-600 font-bold hover:underline flex items-center gap-1"
+                className="text-sm"
               >
-                <Plus className="w-3.5 h-3.5" /> Quick Add
-              </button>
+                <Plus className="w-4 h-4" /> Quick Add
+              </Button>
             </div>
 
             <div className="space-y-3">
               <div>
-                <label className="text-[11px] text-slate-500 block mb-1">
+                <label className="ui-field-label mb-1.5 block">
                   Select Registered Customer
                 </label>
                 <select
@@ -332,7 +737,7 @@ const Billing = () => {
                     setSelectedCustomer(cust || null);
                     setErrorMsg('');
                   }}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
+                  className="ui-input bg-white"
                 >
                   <option value="">Walk-in Customer</option>
                   {customers.map((c) => (
@@ -344,10 +749,10 @@ const Billing = () => {
               </div>
 
               {selectedCustomer ? (
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
                   <div>
-                    <div className="font-bold text-sm">{selectedCustomer.name}</div>
-                    <div className="text-[11px] text-slate-600 flex items-center gap-2 mt-0.5">
+                    <div className="font-bold text-base">{selectedCustomer.name}</div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-600">
                       <span>Phone: {selectedCustomer.phone}</span>
                       <span>•</span>
                       <span className="font-bold">
@@ -355,33 +760,38 @@ const Billing = () => {
                       </span>
                     </div>
                   </div>
-                  <button
+                  <Button
+                    type="button"
+                    variant="secondary"
                     onClick={() => setSelectedCustomer(null)}
-                    className="px-2 py-1 text-xs text-slate-500 hover:text-slate-800 bg-white rounded border border-slate-200"
+                    className="shrink-0 text-sm"
                   >
                     Change
-                  </button>
+                  </Button>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   <div>
-                    <label className="text-[11px] text-slate-500 block mb-1">
+                    <label className="ui-field-label mb-1.5 block">
                       Customer Name
                     </label>
-                    <input
+                    <Input
+                      id="billing-customer-name"
                       type="text"
                       value={walkinName}
                       onChange={(e) => setWalkinName(e.target.value)}
+                      data-enter-next="billing-customer-phone"
+                      onKeyDown={focusNextBillingField}
                       placeholder="e.g. Ramesh Kumar"
-                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
 
                   <div>
-                    <label className="text-[11px] text-slate-500 block mb-1">
+                    <label className="ui-field-label mb-1.5 block">
                       Mobile Number (Required for credit)
                     </label>
-                    <input
+                    <Input
+                      id="billing-customer-phone"
                       type="tel"
                       value={walkinPhone}
                       onChange={(e) => {
@@ -389,36 +799,46 @@ const Billing = () => {
                         setWalkinPhone(value);
                         setWalkinPhoneError(value.trim() ? getIndianMobileError(value) : '');
                       }}
+                      data-enter-next="billing-product-search"
+                      onKeyDown={focusNextBillingField}
                       placeholder="e.g. 9876543210"
                       aria-invalid={Boolean(walkinPhoneError)}
-                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
+                      className="font-mono"
                     />
                     {walkinPhoneError && (
-                      <p className="mt-1 text-[11px] text-red-600" role="alert">{walkinPhoneError}</p>
+                      <p className="mt-1 text-sm text-red-600" role="alert">{walkinPhoneError}</p>
                     )}
                   </div>
                 </div>
               )}
             </div>
-          </div>
+          </Card>
 
           {/* Product Catalog Picker */}
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <Card className="p-4">
             <div className="relative mb-3">
-              <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-400" />
-              <input
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Input
+                id="billing-product-search"
                 type="text"
                 value={searchProduct}
                 onChange={(e) => setSearchProduct(e.target.value)}
+                data-enter-next="billing-discount"
+                onKeyDown={focusNextBillingField}
                 placeholder="Search items by name, barcode, or category..."
-                className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="pl-10 pr-4"
               />
             </div>
 
-            <div className="max-h-[380px] overflow-y-auto divide-y divide-slate-100">
+            <div className="max-h-[380px] divide-y divide-slate-100 overflow-y-auto">
               {filteredProducts.length === 0 ? (
-                <div className="p-8 text-center text-slate-400 text-sm">
-                  No matching products. Add items from the Inventory page.
+                <div className="ui-empty-state">
+                  <div className="ui-empty-state-icon">
+                    <ShoppingBag aria-hidden="true" className="h-6 w-6" />
+                  </div>
+                  <p className="text-base text-slate-600">
+                    No matching products. Add items from the Inventory page.
+                  </p>
                 </div>
               ) : (
                 filteredProducts.map((p) => {
@@ -427,12 +847,12 @@ const Billing = () => {
                     <div
                       key={p._id}
                       onClick={() => handleAddToCart(p)}
-                      className="py-2.5 px-2 flex items-center justify-between hover:bg-emerald-50/60 rounded-xl cursor-pointer transition"
+                      className="flex min-h-16 cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-3 transition hover:bg-emerald-50/60"
                     >
-                      <div>
-                        <div className="text-sm font-bold text-slate-900">{p.name}</div>
-                        <div className="text-xs text-slate-500 flex items-center gap-2">
-                          <span className="text-emerald-700 font-semibold">
+                      <div className="min-w-0">
+                        <div className="truncate text-base font-bold text-slate-900">{p.name}</div>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-500">
+                          <span className="ui-number font-semibold text-emerald-700">
                             ₹{Number(p.sellingPrice).toFixed(2)} / {p.unit}
                           </span>
                           <span>•</span>
@@ -454,169 +874,233 @@ const Billing = () => {
                             {inCartItem.quantity} in cart
                           </span>
                         )}
-                        <button
+                        <Button
                           type="button"
-                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition shadow-sm"
+                          variant="primary"
+                          className="shrink-0 text-sm"
                         >
                           + Add
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   );
                 })
               )}
             </div>
-          </div>
+          </Card>
         </div>
 
         {/* Right 5 Columns: Cart & Checkout Summary */}
         <div className="lg:col-span-5">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col h-full">
-            <h2 className="text-base font-bold text-slate-900 pb-3 border-b border-slate-100 flex items-center justify-between">
+          <Card className="flex h-full flex-col p-5">
+            <h2 className="ui-section-title flex items-center justify-between border-b border-slate-100 pb-3">
               <span className="flex items-center gap-2">
                 <ShoppingBag className="w-5 h-5 text-emerald-600" /> Current Bill
               </span>
-              <span className="text-xs text-slate-500 font-normal">
+              <span className="text-sm font-normal text-slate-500">
                 {cart.length} item(s)
               </span>
             </h2>
 
             {/* Cart Items List */}
-            <div className="flex-1 max-h-[300px] overflow-y-auto divide-y divide-slate-100 my-3">
+            <div className="my-3 max-h-[300px] flex-1 divide-y divide-slate-100 overflow-y-auto">
               {cart.length === 0 ? (
-                <div className="py-12 text-center text-slate-400 text-xs">
-                  Your cart is empty. Click any product on the left to add.
+                <div className="ui-empty-state py-8">
+                  <div className="ui-empty-state-icon">
+                    <ShoppingBag aria-hidden="true" className="h-6 w-6" />
+                  </div>
+                  <p className="text-base text-slate-600">
+                    Your cart is empty. Click any product on the left to add.
+                  </p>
                 </div>
               ) : (
                 cart.map((item, idx) => (
-                  <div key={idx} className="py-2.5 flex items-center justify-between gap-2">
+                  <div key={idx} className="flex items-center justify-between gap-2 py-3">
                     <div className="flex-1 min-w-0">
-                      <div className="text-xs font-bold text-slate-900 truncate">
+                      <div className="truncate text-sm font-bold text-slate-900">
                         {item.name}
                       </div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="ui-number text-xs text-slate-500">
                         ₹{item.unitPrice.toFixed(2)} × {item.quantity} {item.unit}
                       </div>
                     </div>
 
                     {/* Qty Controls */}
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button
+                        type="button"
+                        variant="secondary"
                         onClick={() => handleUpdateQty(idx, -1)}
-                        className="w-6 h-6 rounded bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-700"
+                        aria-label={`Decrease ${item.name} quantity`}
+                        className="h-11 min-h-[44px] w-11 p-0"
                       >
-                        <Minus className="w-3 h-3" />
-                      </button>
-                      <span className="text-xs font-bold w-6 text-center text-slate-900">
+                        <Minus className="h-4 w-4" />
+                      </Button>
+                      <span className="ui-number w-8 text-center text-sm font-bold text-slate-900">
                         {item.quantity}
                       </span>
-                      <button
+                      <Button
+                        type="button"
+                        variant="secondary"
                         onClick={() => handleUpdateQty(idx, 1)}
-                        className="w-6 h-6 rounded bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-700"
+                        aria-label={`Increase ${item.name} quantity`}
+                        className="h-11 min-h-[44px] w-11 p-0"
                       >
-                        <Plus className="w-3 h-3" />
-                      </button>
+                        <Plus className="h-4 w-4" />
+                      </Button>
                     </div>
 
-                    <div className="text-right shrink-0 w-16">
-                      <div className="text-xs font-extrabold text-slate-900">
+                    <div className="ui-number w-20 shrink-0 text-right">
+                      <div className="text-sm font-extrabold text-slate-900">
                         ₹{item.total.toFixed(2)}
                       </div>
                     </div>
 
-                    <button
+                    <Button
+                      type="button"
+                      variant="ghost"
                       onClick={() => handleRemoveItem(idx)}
-                      className="text-slate-300 hover:text-red-500 p-1"
+                      aria-label={`Remove ${item.name} from bill`}
+                      className="min-h-[44px] min-w-[44px] shrink-0 p-0 text-slate-400 hover:text-red-600"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
                   </div>
                 ))
               )}
             </div>
 
             {/* Bill Summary Calculations */}
-            <div className="pt-3 border-t border-slate-100 space-y-2 text-xs">
+            <div className="space-y-2 border-t border-slate-100 pt-3 text-sm">
               <div className="flex justify-between text-slate-600">
                 <span>Subtotal:</span>
-                <span className="font-semibold text-slate-900">₹{subtotal.toFixed(2)}</span>
+                <span className="ui-number font-semibold text-slate-900">₹{subtotal.toFixed(2)}</span>
               </div>
 
               <div className="flex items-center justify-between text-slate-600">
-                <span>Discount (₹):</span>
+                <span>Discount:</span>
+                <div className="flex items-center gap-1">
+                  <select
+                    aria-label="Discount type"
+                    value={discountType}
+                    onChange={(e) => setDiscountType(e.target.value)}
+                    className="ui-input w-14 px-1 text-center text-sm font-bold"
+                  >
+                    <option value="amount">₹</option>
+                    <option value="percent">%</option>
+                  </select>
+                  <input
+                    id="billing-discount"
+                    type="number"
+                    min="0"
+                    max={discountType === 'percent' ? 100 : subtotal}
+                    step="0.01"
+                    value={discount}
+                    aria-label={discountType === 'percent' ? 'Discount percent' : 'Discount amount'}
+                    onChange={(e) => setDiscount(e.target.value)}
+                    data-enter-next="billing-gst-rate"
+                    onKeyDown={focusNextBillingField}
+                    className="ui-input w-20 px-2 text-right text-sm font-bold"
+                  />
+                </div>
+              </div>
+              {discountType === 'percent' && (
+                <p className="text-right text-xs text-slate-500">
+                  Discount amount: ₹{discountAmount.toFixed(2)}
+                </p>
+              )}
+
+              <div className="flex items-center justify-between text-slate-600">
+                <label htmlFor="billing-gst-rate">GST (%):</label>
                 <input
+                  id="billing-gst-rate"
+                  aria-label="GST percentage"
                   type="number"
                   min="0"
-                  value={discount}
-                  onChange={(e) => setDiscount(e.target.value)}
-                  className="w-20 px-2 py-1 text-right text-xs rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-emerald-500 font-bold"
+                  max="100"
+                  step="0.01"
+                  value={gstRate}
+                  onChange={(e) => setGstRate(e.target.value)}
+                  onKeyDown={focusNextBillingField}
+                  className="ui-input w-20 px-2 text-right text-sm font-bold"
                 />
               </div>
+              {taxAmount > 0 && (
+                <div className="flex justify-between text-slate-600">
+                  <span>GST amount:</span>
+                  <span className="ui-number font-semibold text-slate-900">₹{taxAmount.toFixed(2)}</span>
+                </div>
+              )}
 
-              <div className="flex justify-between items-center text-sm font-extrabold text-slate-900 pt-2 border-t border-slate-200">
+              <div className="flex items-center justify-between border-t border-slate-200 pt-3 text-base font-extrabold text-slate-900">
                 <span>Grand Total:</span>
-                <span className="text-lg text-emerald-700">₹{grandTotal.toFixed(2)}</span>
+                <span className="ui-number text-2xl font-black text-emerald-700 sm:text-3xl">
+                  ₹{grandTotal.toFixed(2)}
+                </span>
               </div>
             </div>
 
             {/* Payment Method Selector */}
-            <div className="mt-4 pt-3 border-t border-slate-100">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+            <div className="mt-4 border-t border-slate-100 pt-3">
+              <label className="ui-field-label mb-2 block">
                 Payment Method
               </label>
 
               <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
+                  aria-pressed={paymentMethod === 'CASH'}
                   onClick={() => {
                     setPaymentMethod('CASH');
                     setErrorMsg('');
                   }}
-                  className={`flex flex-col items-center justify-center p-2 rounded-xl border text-xs font-bold transition ${
+                  className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border p-2 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 ${
                     paymentMethod === 'CASH'
                       ? 'border-emerald-600 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-500'
                       : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                   }`}
                 >
-                  <IndianRupee className="w-4 h-4 mb-0.5" />
+                  <IndianRupee className="h-5 w-5" />
                   Cash
                 </button>
 
                 <button
                   type="button"
+                  aria-pressed={paymentMethod === 'UPI'}
                   onClick={() => {
                     setPaymentMethod('UPI');
                     setErrorMsg('');
                   }}
-                  className={`flex flex-col items-center justify-center p-2 rounded-xl border text-xs font-bold transition ${
+                  className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border p-2 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 ${
                     paymentMethod === 'UPI'
                       ? 'border-emerald-600 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-500'
                       : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                   }`}
                 >
-                  <QrCode className="w-4 h-4 mb-0.5" />
+                  <QrCode className="h-5 w-5" />
                   UPI / QR
                 </button>
 
                 <button
                   type="button"
+                  aria-pressed={paymentMethod === 'UDHAAR'}
                   onClick={() => {
                     setPaymentMethod('UDHAAR');
                     setErrorMsg('');
                   }}
-                  className={`flex flex-col items-center justify-center p-2 rounded-xl border text-xs font-bold transition ${
+                  className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border p-2 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 ${
                     paymentMethod === 'UDHAAR'
                       ? 'border-amber-600 bg-amber-50 text-amber-900 ring-2 ring-amber-500'
                       : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                   }`}
                 >
-                  <BookOpen className="w-4 h-4 mb-0.5 text-amber-600" />
+                  <BookOpen className="h-5 w-5 text-amber-600" />
                   Customer Credit
                 </button>
               </div>
 
               {paymentMethod === 'UDHAAR' && (
-                <div className="mt-2.5 p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                <div className="mt-2.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                   {selectedCustomer ? (
                     <>
                       📖 Adding <strong>₹{grandTotal.toFixed(2)}</strong> to{' '}
@@ -636,15 +1120,75 @@ const Billing = () => {
                   )}
                 </div>
               )}
+
+              {paymentMethod === 'UPI' && (
+                <div className="mt-2.5 p-3 rounded-lg bg-slate-50 border border-slate-200">
+                  <label
+                    htmlFor="upi-id"
+                    className="ui-field-label mb-1.5 block"
+                  >
+                    Store UPI ID
+                  </label>
+                  <Input
+                    id="upi-id"
+                    type="text"
+                    value={upiId}
+                    onChange={(e) => setUpiId(e.target.value)}
+                    placeholder="shopname@upi"
+                    autoComplete="off"
+                    aria-invalid={Boolean(normalizedUpiId && !isValidUpiId)}
+                  />
+                  <p className="mt-1 text-xs text-slate-500">
+                    {user?.upiId
+                      ? 'Prefilled from Store Settings; changes apply to this bill only.'
+                      : user?.role === 'owner'
+                        ? 'Used for this bill only; save a default in Store Settings if needed.'
+                        : 'Used for this bill only; ask the shop owner to set a default.'}
+                  </p>
+                  {normalizedUpiId && !isValidUpiId && (
+                    <p className="mt-1 text-sm text-red-600" role="alert">
+                      Enter a valid UPI ID, for example shopname@upi.
+                    </p>
+                  )}
+                  {upiPaymentUri && (
+                    <div className="mt-3 flex flex-col items-center gap-2 rounded-lg bg-white p-3">
+                      <QRCodeSVG
+                        value={upiPaymentUri}
+                        size={160}
+                        level="M"
+                        includeMargin
+                        title={`UPI payment QR for ₹${grandTotal.toFixed(2)}`}
+                      />
+                      <p className="text-sm font-bold text-slate-800">
+                        Scan to pay ₹{grandTotal.toFixed(2)}
+                      </p>
+                    </div>
+                  )}
+                  <p className="mt-2 text-xs text-amber-800">
+                    Verify payment in your UPI app before completing the bill. ShopSathi cannot confirm UPI transfers.
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Complete Bill Button */}
-            <div className="mt-5">
-              <button
+            <div className="fixed inset-x-0 bottom-0 z-40 mt-5 border-t border-slate-200 bg-white/95 p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shadow-[0_-8px_24px_rgba(15,23,42,0.12)] backdrop-blur lg:static lg:inset-auto lg:z-auto lg:mt-5 lg:border-0 lg:bg-transparent lg:p-0 lg:pb-0 lg:shadow-none">
+              <Button
                 type="button"
+                variant="secondary"
+                onClick={handleHoldBill}
+                disabled={isSubmitting || cart.length === 0 || !heldBillsReady}
+                className="mb-2 w-full border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-600 disabled:opacity-100 disabled:shadow-none"
+              >
+                <Pause className="h-4 w-4" />
+                Hold Bill
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
                 onClick={handleCheckout}
                 disabled={isSubmitting || cart.length === 0}
-                className="w-full py-3 px-4 rounded-xl text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                className="w-full text-base shadow-sm disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-600 disabled:opacity-100 disabled:shadow-none"
               >
                 {isSubmitting ? (
                   'Saving Bill...'
@@ -654,50 +1198,232 @@ const Billing = () => {
                     Complete Bill (₹{grandTotal.toFixed(2)})
                   </>
                 )}
-              </button>
+              </Button>
             </div>
-          </div>
+          </Card>
         </div>
       </div>
 
-      {/* Quick Add Customer Modal */}
-      {isAddCustomerOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-sm rounded-2xl shadow-xl border border-slate-200 p-5">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <UserPlus className="w-4 h-4 text-emerald-600" />
-                Add Customer
-              </h3>
+      {isBillHistoryOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <section className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 p-4">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">Bill History</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Search invoices or customers and select a bill to view its details.
+                </p>
+              </div>
               <button
-                onClick={() => setIsAddCustomerOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
+                type="button"
+                aria-label="Close bill history"
+                onClick={() => setIsBillHistoryOpen(false)}
+                className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
               >
-                <X className="w-4 h-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={handleQuickAddCustomer} className="space-y-3 mt-3">
+            <div className="overflow-y-auto p-4">
+              <div className="relative mb-3">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="search"
+                  aria-label="Search bill history"
+                  value={billHistorySearch}
+                  onChange={(event) => {
+                    setBillHistorySearch(event.target.value);
+                    setBillHistoryPage(1);
+                    setSelectedHistoryBill(null);
+                  }}
+                  placeholder="Search invoice, customer name, or phone..."
+                  className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                />
+              </div>
+
+              {billHistoryError && (
+                <p className="mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700" role="alert">
+                  {billHistoryError}
+                </p>
+              )}
+
+              {isBillHistoryLoading ? (
+                <div className="space-y-2 py-4" role="status" aria-label="Loading bill history">
+                  {[0, 1, 2, 3, 4].map((row) => (
+                    <div
+                      key={row}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-3"
+                    >
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div className="h-3 w-2/3 animate-pulse rounded bg-slate-200" />
+                        <div className="h-3 w-1/2 animate-pulse rounded bg-slate-100" />
+                      </div>
+                      <div className="h-4 w-16 animate-pulse rounded bg-slate-100" />
+                    </div>
+                  ))}
+                </div>
+              ) : billHistoryError ? null : billHistory.length === 0 ? (
+                <p className="py-8 text-center text-sm text-slate-500">No matching bills found.</p>
+              ) : (
+                <div className="divide-y divide-slate-100 rounded-xl border border-slate-100">
+                  {billHistory.map((bill) => (
+                    <button
+                      key={bill._id}
+                      type="button"
+                      aria-pressed={selectedHistoryBill?._id === bill._id}
+                      onClick={() => setSelectedHistoryBill(bill)}
+                      className={`flex w-full items-center justify-between gap-3 p-3 text-left transition hover:bg-slate-50 ${
+                        selectedHistoryBill?._id === bill._id ? 'bg-emerald-50' : 'bg-white'
+                      }`}
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-xs font-bold text-slate-900">
+                          {bill.invoiceNumber} · {bill.customerName || 'Walk-in Customer'}
+                        </span>
+                        <span className="mt-0.5 block text-[11px] text-slate-500">
+                          {new Date(bill.createdAt).toLocaleString('en-IN')} · {bill.paymentMethod}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-sm font-extrabold text-slate-900">
+                        ₹{Number(bill.totalAmount || 0).toFixed(2)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="mt-3 flex items-center justify-between text-xs text-slate-600">
+                <span>
+                  {billHistoryTotal} bill(s) · Page {billHistoryPage} of{' '}
+                  {Math.max(1, Math.ceil(billHistoryTotal / BILL_HISTORY_PAGE_SIZE))}
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={billHistoryPage <= 1 || isBillHistoryLoading}
+                    onClick={() => {
+                      setSelectedHistoryBill(null);
+                      setBillHistoryPage((page) => page - 1);
+                    }}
+                    className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      billHistoryPage >=
+                        Math.max(1, Math.ceil(billHistoryTotal / BILL_HISTORY_PAGE_SIZE)) ||
+                      isBillHistoryLoading
+                    }
+                    onClick={() => {
+                      setSelectedHistoryBill(null);
+                      setBillHistoryPage((page) => page + 1);
+                    }}
+                    className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+
+              {selectedHistoryBill && (
+                <section className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {selectedHistoryBill.invoiceNumber} ·{' '}
+                    {selectedHistoryBill.customerName || 'Walk-in Customer'}
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    {new Date(selectedHistoryBill.createdAt).toLocaleString('en-IN')}
+                    {selectedHistoryBill.customerPhone
+                      ? ` · ${selectedHistoryBill.customerPhone}`
+                      : ''}
+                  </p>
+                  <div className="mt-3 divide-y divide-emerald-100">
+                    {(Array.isArray(selectedHistoryBill.items) ? selectedHistoryBill.items : []).map(
+                      (item, index) => (
+                        <div key={`${item.name}-${index}`} className="flex justify-between gap-3 py-2 text-xs">
+                          <span className="text-slate-700">
+                            {item.name} · {item.quantity} {item.unit}
+                          </span>
+                          <span className="shrink-0 font-semibold text-slate-900">
+                            ₹{Number(item.total || 0).toFixed(2)}
+                          </span>
+                        </div>
+                      )
+                    )}
+                  </div>
+                  <div className="mt-2 space-y-1 border-t border-emerald-100 pt-2 text-xs">
+                    <div className="flex justify-between">
+                      <span>Subtotal</span>
+                      <span>₹{Number(selectedHistoryBill.subtotal || 0).toFixed(2)}</span>
+                    </div>
+                    {Number(selectedHistoryBill.discount) > 0 && (
+                      <div className="flex justify-between text-emerald-700">
+                        <span>Discount</span>
+                        <span>-₹{Number(selectedHistoryBill.discount).toFixed(2)}</span>
+                      </div>
+                    )}
+                    {Number(selectedHistoryBill.tax) > 0 && (
+                      <div className="flex justify-between">
+                        <span>GST</span>
+                        <span>₹{Number(selectedHistoryBill.tax).toFixed(2)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between font-bold text-slate-900">
+                      <span>Total · {selectedHistoryBill.paymentMethod}</span>
+                      <span>₹{Number(selectedHistoryBill.totalAmount || 0).toFixed(2)}</span>
+                    </div>
+                  </div>
+                </section>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Quick Add Customer Modal */}
+      {isAddCustomerOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <Card className="w-full max-w-sm p-5 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                <UserPlus className="w-4 h-4 text-emerald-600" />
+                Add Customer
+              </h3>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setIsAddCustomerOpen(false)}
+                aria-label="Close add customer"
+                className="min-h-[44px] min-w-[44px] p-0 text-slate-400 hover:text-slate-600"
+              >
+                <X className="h-5 w-5" />
+              </Button>
+            </div>
+
+            <form onSubmit={handleQuickAddCustomer} className="mt-4 space-y-4">
               <div>
-                <label className="block text-[11px] font-bold uppercase text-slate-700 mb-1">
+                <label htmlFor="billing-quick-customer-name" className="ui-field-label mb-1.5 block">
                   Customer Name *
                 </label>
-                <input
+                <Input
+                  id="billing-quick-customer-name"
                   type="text"
                   required
                   autoFocus
                   value={newCustName}
                   onChange={(e) => setNewCustName(e.target.value)}
                   placeholder="e.g. Ramesh Kumar"
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold uppercase text-slate-700 mb-1">
+                <label htmlFor="billing-quick-customer-phone" className="ui-field-label mb-1.5 block">
                   Mobile Number * (10 Digits)
                 </label>
-                <input
+                <Input
+                  id="billing-quick-customer-phone"
                   type="tel"
                   required
                   value={newCustPhone}
@@ -707,44 +1433,45 @@ const Billing = () => {
                   }}
                   placeholder="e.g. 9876543210"
                   aria-invalid={Boolean(newCustPhoneError)}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-1 focus:ring-emerald-500 font-mono"
+                  className="font-mono"
                 />
                 {newCustPhoneError && (
-                  <p className="mt-1 text-[11px] text-red-600" role="alert">{newCustPhoneError}</p>
+                  <p className="mt-1 text-sm text-red-600" role="alert">{newCustPhoneError}</p>
                 )}
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold uppercase text-slate-700 mb-1">
+                <label htmlFor="billing-quick-customer-address" className="ui-field-label mb-1.5 block">
                   Address / Locality (Optional)
                 </label>
-                <input
+                <Input
+                  id="billing-quick-customer-address"
                   type="text"
                   value={newCustAddress}
                   onChange={(e) => setNewCustAddress(e.target.value)}
                   placeholder="e.g. Ward No. 3, Near Temple"
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 />
               </div>
 
-              <div className="pt-2 flex justify-end gap-2">
-                <button
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
                   type="button"
+                  variant="secondary"
                   onClick={() => setIsAddCustomerOpen(false)}
-                  className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg"
+                  className="text-sm"
                 >
                   Cancel
-                </button>
-                <button
+                </Button>
+                <Button
                   type="submit"
                   disabled={isSavingCustomer}
-                  className="px-4 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm disabled:opacity-50"
+                  className="text-sm"
                 >
                   {isSavingCustomer ? 'Saving...' : 'Save & Select'}
-                </button>
+                </Button>
               </div>
             </form>
-          </div>
+          </Card>
         </div>
       )}
 
@@ -767,6 +1494,14 @@ const Billing = () => {
             {/* Thermal / Paper Receipt Layout */}
             <div id="printable-receipt" className="my-4 font-mono text-xs text-slate-800 space-y-2">
               <div className="text-center pb-2 border-b border-dashed border-slate-300">
+                {user?.shopLogoUrl && (
+                  <img
+                    src={user.shopLogoUrl}
+                    alt="Shop logo"
+                    referrerPolicy="no-referrer"
+                    className="mx-auto mb-2 max-h-14 max-w-full object-contain"
+                  />
+                )}
                 <div className="font-extrabold text-sm uppercase">
                   {user?.shopName || 'ShopSathi Store'}
                 </div>
@@ -774,6 +1509,9 @@ const Billing = () => {
                   {user?.shopAddress || 'Local Market'}
                 </div>
                 <div className="text-[10px] text-slate-500">Phone: {user?.phone}</div>
+                {user?.gstNumber && (
+                  <div className="text-[10px] text-slate-500">GSTIN: {user.gstNumber}</div>
+                )}
                 <div className="text-[10px] text-slate-500 mt-1">
                   Inv: {createdBill.invoiceNumber} •{' '}
                   {new Date(createdBill.createdAt).toLocaleDateString('en-IN')}
@@ -808,6 +1546,12 @@ const Billing = () => {
                     <span>-₹{createdBill.discount.toFixed(2)}</span>
                   </div>
                 )}
+                {createdBill.tax > 0 && (
+                  <div className="flex justify-between text-slate-600">
+                    <span>GST:</span>
+                    <span>₹{createdBill.tax.toFixed(2)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between font-extrabold text-xs pt-1 border-t border-slate-200">
                   <span>TOTAL:</span>
                   <span>₹{createdBill.totalAmount.toFixed(2)}</span>
@@ -819,22 +1563,32 @@ const Billing = () => {
               </div>
 
               <div className="text-center pt-3 text-[10px] text-slate-400">
-                *** Dhanyawaad! Phir Aayein 🙏 ***
+                {user?.billFooterText || '*** Dhanyawaad! Phir Aayein 🙏 ***'}
               </div>
             </div>
 
             {/* Modal Actions */}
-            <div className="pt-3 border-t border-slate-100 flex gap-2">
-              <button
-                onClick={handlePrint}
-                className="flex-1 py-2 px-3 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                Print Bill
-              </button>
+            <div className="pt-3 border-t border-slate-100 flex flex-col gap-2">
+              <div className="flex gap-2">
+                <button
+                  onClick={handlePrint}
+                  className="flex-1 py-2 px-3 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  Print Bill
+                </button>
+                <button
+                  onClick={handleShareWhatsApp}
+                  aria-label="Share bill on WhatsApp"
+                  className="flex-1 py-2 px-3 bg-green-600 hover:bg-green-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  Share on WhatsApp
+                </button>
+              </div>
               <button
                 onClick={() => setCreatedBill(null)}
-                className="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition"
+                className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition"
               >
                 Done (New Bill)
               </button>
@@ -923,7 +1677,7 @@ const Billing = () => {
           </div>
         </div>
       )}
-    </div>
+    </PageContainer>
   );
 };
 

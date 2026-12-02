@@ -6,7 +6,6 @@ const { notFound, errorHandler } = require('./middleware/errorMiddleware');
 const {
   securityHeaders,
   sanitizeInput,
-  authRateLimiter,
   apiRateLimiter,
 } = require('./middleware/securityMiddleware');
 const authRoutes = require('./routes/authRoutes');
@@ -92,7 +91,6 @@ app.use('/api', (req, res, next) => {
 
 // Rate limiting guards
 app.use('/api', apiRateLimiter);
-app.use('/api/auth', authRateLimiter);
 
 // API Routes
 app.use('/api/auth', authRoutes);

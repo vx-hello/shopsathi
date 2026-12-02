@@ -146,7 +146,7 @@ const createBill = async (req, res, next) => {
 
       const unitPrice = product ? product.sellingPrice : Number(item.unitPrice);
       const purchasePrice = product
-        ? req.user.role === 'owner' ? product.purchasePrice : 0
+        ? product.purchasePrice
         : Number(item.purchasePrice === undefined ? 0 : item.purchasePrice);
 
       if (
@@ -345,7 +345,7 @@ const createBill = async (req, res, next) => {
     res.status(201).json({
       success: true,
       message: 'Bill created successfully',
-      data: bill,
+      data: redactBillPurchasePrices(bill, req.user.role),
     });
   } catch (error) {
     next(error);

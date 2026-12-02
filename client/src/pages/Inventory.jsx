@@ -1,6 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import Toast from '../components/Toast';
+import { Badge, Button, Card, Input, PageContainer } from '../components/UI';
+import {
+  createProductImportTemplate,
+  MAX_PRODUCT_IMPORT_ROWS,
+  parseProductImportFile,
+} from '../utils/productImport';
 import {
   Package,
   Plus,
@@ -11,7 +18,30 @@ import {
   Trash2,
   X,
   RefreshCw,
+  Download,
+  FileSpreadsheet,
+  Upload,
 } from 'lucide-react';
+
+const EXPIRY_ALERT_WINDOW_DAYS = 30;
+const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
+
+const getDaysUntilExpiry = (expiryDate) => {
+  if (!expiryDate) return null;
+
+  const dateText = String(expiryDate).slice(0, 10);
+  const expiryTime = Date.parse(`${dateText}T00:00:00Z`);
+  if (
+    !Number.isFinite(expiryTime) ||
+    new Date(expiryTime).toISOString().slice(0, 10) !== dateText
+  ) {
+    return null;
+  }
+
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((expiryTime - today) / MILLISECONDS_PER_DAY);
+};
 
 const SHOP_TYPE_CATEGORIES = {
   'General Store': [
@@ -151,20 +181,35 @@ const Inventory = () => {
   const customCategories = Array.isArray(user?.customCategories)
     ? user.customCategories.filter((category) => typeof category === 'string' && category.trim())
     : [];
+  const otherStoreTypeCategories = Object.entries(SHOP_TYPE_CATEGORIES)
+    .filter(([storeType]) => storeType !== user?.shopType)
+    .flatMap(([, storeCategories]) => storeCategories);
+  const isCategoryFromOtherStore = (category) =>
+    !shopTypeCategories.some((storeCategory) => storeCategory.toLowerCase() === category.toLowerCase()) &&
+    otherStoreTypeCategories.some((storeCategory) => storeCategory.toLowerCase() === category.toLowerCase());
+  const relevantCustomCategories = customCategories.filter(
+    (category) => !isCategoryFromOtherStore(category)
+  );
   const hiddenCategories = Array.isArray(user?.hiddenCategories)
     ? user.hiddenCategories.filter((category) => typeof category === 'string' && category.trim())
     : [];
   const categories = [...shopTypeCategories];
-  for (const customCategory of customCategories) {
+  for (const customCategory of relevantCustomCategories) {
     if (!categories.some((category) => category.toLowerCase() === customCategory.toLowerCase())) {
       categories.push(customCategory);
     }
   }
-  const visibleCategories = categories.filter(
+  const isCategoryVisible = (category) =>
+    !['general', 'other'].includes(category.toLowerCase()) &&
+    !hiddenCategories.some((hiddenCategory) => hiddenCategory.toLowerCase() === category.toLowerCase());
+  const currentStoreCategories = shopTypeCategories.filter(isCategoryVisible);
+  const customStoreCategories = categories.filter(
     (category) =>
-      !['general', 'other'].includes(category.toLowerCase()) &&
-      !hiddenCategories.some((hiddenCategory) => hiddenCategory.toLowerCase() === category.toLowerCase())
+      !shopTypeCategories.some(
+        (storeCategory) => storeCategory.toLowerCase() === category.toLowerCase()
+      ) && isCategoryVisible(category)
   );
+  const visibleCategories = [...currentStoreCategories, ...customStoreCategories];
 
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -177,6 +222,16 @@ const Inventory = () => {
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [lowStockFilter, setLowStockFilter] = useState(false);
+  const [expiryFilter, setExpiryFilter] = useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isParsingImport, setIsParsingImport] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const [importFileName, setImportFileName] = useState('');
+  const [importRows, setImportRows] = useState([]);
+  const [importError, setImportError] = useState('');
+  const [importProgress, setImportProgress] = useState(0);
+  const [importResult, setImportResult] = useState(null);
+  const importFileInput = useRef(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isAddCategoryOpen, setIsAddCategoryOpen] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
@@ -190,22 +245,29 @@ const Inventory = () => {
     name: '',
     category: visibleCategories[0] || '',
     barcode: '',
+    mrp: '',
     purchasePrice: '',
     sellingPrice: '',
+    gstRate: 0,
+    expiryDate: '',
+    supplier: '',
     stock: '',
     unit: 'pcs',
     lowStockThreshold: 5,
   });
-  const formCategories =
+  const preservedProductCategory =
     editingProduct &&
     formData.category &&
     !['general', 'other'].includes(formData.category.toLowerCase()) &&
-    !visibleCategories.includes(formData.category)
-      ? [formData.category, ...visibleCategories]
-      : visibleCategories;
-  const visibleFilterCategories = visibleCategories.filter((category) =>
-    category.toLowerCase().includes(categorySearch.trim().toLowerCase())
-  );
+    !visibleCategories.some((category) => category.toLowerCase() === formData.category.toLowerCase())
+      ? formData.category
+      : '';
+  const formCategories = preservedProductCategory
+    ? [preservedProductCategory, ...visibleCategories]
+    : visibleCategories;
+  const categoryMatchesSearch = (category) =>
+    category.toLowerCase().includes(categorySearch.trim().toLowerCase());
+  const visibleFilterCategories = visibleCategories.filter(categoryMatchesSearch);
   const fetchProducts = async () => {
     try {
       setLoading(true);
@@ -222,6 +284,78 @@ const Inventory = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleOpenImportModal = () => {
+    setImportFileName('');
+    setImportRows([]);
+    setImportError('');
+    setImportProgress(0);
+    setImportResult(null);
+    setIsImportModalOpen(true);
+  };
+
+  const handleImportFileChange = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setImportFileName(file.name);
+    setImportRows([]);
+    setImportError('');
+    setImportProgress(0);
+    setImportResult(null);
+    setIsParsingImport(true);
+    try {
+      setImportRows(await parseProductImportFile(file));
+    } catch (error) {
+      setImportError(error.message || 'Unable to read this import file.');
+    } finally {
+      setIsParsingImport(false);
+    }
+  };
+
+  const handleDownloadImportTemplate = () => {
+    const blob = new Blob([createProductImportTemplate()], { type: 'text/csv;charset=utf-8' });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'shopsathi-products-template.csv';
+    link.click();
+    window.URL.revokeObjectURL(url);
+  };
+
+  const handleImportProducts = async () => {
+    const validRows = importRows.filter((row) => row.errors.length === 0);
+    if (validRows.length === 0 || importResult) return;
+
+    setIsImporting(true);
+    setImportProgress(0);
+    const failures = [];
+    let importedCount = 0;
+
+    for (let index = 0; index < validRows.length; index += 1) {
+      const row = validRows[index];
+      try {
+        await api.post('/products', row.product);
+        importedCount += 1;
+      } catch (error) {
+        failures.push({
+          rowNumber: row.rowNumber,
+          name: row.product.name,
+          message: error.response?.data?.message || error.message || 'Product could not be imported.',
+        });
+      }
+      setImportProgress(index + 1);
+    }
+
+    setImportResult({ importedCount, failures });
+    setIsImporting(false);
+    setFeedback({
+      type: importedCount > 0 ? 'success' : 'error',
+      message: `Imported ${importedCount} product${importedCount === 1 ? '' : 's'}; ${failures.length} failed.`,
+    });
+    await fetchProducts();
   };
 
   useEffect(() => {
@@ -316,7 +450,10 @@ const Inventory = () => {
       return;
     }
 
-    if (visibleCategories.some((category) => category.toLowerCase() === categoryName.toLowerCase())) {
+    if (
+      visibleCategories.some((category) => category.toLowerCase() === categoryName.toLowerCase()) ||
+      customCategories.some((category) => category.toLowerCase() === categoryName.toLowerCase())
+    ) {
       setCategoryError('This category already exists.');
       return;
     }
@@ -376,6 +513,36 @@ const Inventory = () => {
     setFeedback({ type: 'success', message: `Category "${categoryName}" removed.` });
   };
 
+  const renderCategoryOption = (category) => (
+    <div key={category} className="flex items-center gap-1">
+      <Button
+        type="button"
+        variant="ghost"
+        aria-pressed={selectedCategory === category}
+        onClick={() => {
+          setSelectedCategory(category);
+          setCategorySearch('');
+          setIsCategoryDropdownOpen(false);
+        }}
+        className="min-h-[44px] min-w-0 flex-1 justify-start truncate px-3 text-left text-sm"
+      >
+        {category}
+      </Button>
+      {isOwner && (
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => handleDeleteCategory(category)}
+          aria-label={`Delete ${category} category`}
+          title={`Delete ${category} category`}
+          className="min-h-[44px] min-w-[44px] p-0 text-red-600 hover:bg-red-50"
+        >
+          <Trash2 className="w-4 h-4" />
+        </Button>
+      )}
+    </div>
+  );
+
   const handleOpenAddModal = () => {
     setEditingProduct(null);
     setCategorySearch('');
@@ -383,8 +550,12 @@ const Inventory = () => {
       name: '',
       category: visibleCategories[0] || '',
       barcode: '',
+      mrp: '',
       purchasePrice: '',
       sellingPrice: '',
+      gstRate: 0,
+      expiryDate: '',
+      supplier: '',
       stock: '',
       unit: 'pcs',
       lowStockThreshold: 5,
@@ -401,8 +572,12 @@ const Inventory = () => {
         ? visibleCategories[0] || ''
         : product.category,
       barcode: product.barcode || '',
+      mrp: product.mrp ?? '',
       purchasePrice: product.purchasePrice,
       sellingPrice: product.sellingPrice,
+      gstRate: product.gstRate ?? 0,
+      expiryDate: product.expiryDate ? new Date(product.expiryDate).toISOString().slice(0, 10) : '',
+      supplier: product.supplier || '',
       stock: product.stock,
       unit: product.unit,
       lowStockThreshold: product.lowStockThreshold || 5,
@@ -456,32 +631,108 @@ const Inventory = () => {
   // Metrics
   const totalProducts = products.length;
   const lowStockCount = products.filter((p) => p.stock <= p.lowStockThreshold).length;
+  const isExpiryAlert = (product) => {
+    const daysUntilExpiry = getDaysUntilExpiry(product.expiryDate);
+    return daysUntilExpiry !== null && daysUntilExpiry <= EXPIRY_ALERT_WINDOW_DAYS;
+  };
+  const expiryAlertCount = products.filter(isExpiryAlert).length;
+  const visibleProducts = expiryFilter ? products.filter(isExpiryAlert) : products;
+  const renderExpiryBadge = (product) => {
+    const daysUntilExpiry = getDaysUntilExpiry(product.expiryDate);
+    if (daysUntilExpiry === null || daysUntilExpiry > EXPIRY_ALERT_WINDOW_DAYS) return null;
+
+    const expiryLabel =
+      daysUntilExpiry < 0
+        ? `Expired ${Math.abs(daysUntilExpiry)} day${Math.abs(daysUntilExpiry) === 1 ? '' : 's'} ago`
+        : daysUntilExpiry === 0
+          ? 'Expires today'
+          : `Expires in ${daysUntilExpiry} day${daysUntilExpiry === 1 ? '' : 's'}`;
+
+    return (
+      <Badge
+        variant={daysUntilExpiry < 0 ? 'danger' : 'warning'}
+        className="mt-1"
+      >
+        {expiryLabel} ·{' '}
+        {new Date(`${String(product.expiryDate).slice(0, 10)}T00:00:00`).toLocaleDateString()}
+      </Badge>
+    );
+  };
+  const renderStockControls = (product) => (
+    <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 p-0.5">
+      <Button
+        type="button"
+        variant="secondary"
+        onClick={() => handleQuickStock(product, -1)}
+        aria-label={`Decrease ${product.name} stock by 1`}
+        title="Decrease 1"
+        className="h-11 min-h-[44px] w-11 p-0 text-base"
+      >
+        -
+      </Button>
+      <Button
+        type="button"
+        variant="secondary"
+        onClick={() => handleQuickStock(product, 1)}
+        aria-label={`Increase ${product.name} stock by 1`}
+        title="Add 1"
+        className="h-11 min-h-[44px] w-11 p-0 text-base"
+      >
+        +
+      </Button>
+    </div>
+  );
+  const renderProductActions = (product) => (
+    <div className="flex items-center justify-end gap-1">
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={() => handleOpenEditModal(product)}
+        aria-label={`Edit ${product.name}`}
+        title="Edit Product"
+        className="min-h-[44px] min-w-[44px] p-0 text-slate-500 hover:text-emerald-700"
+      >
+        <Edit2 className="h-4 w-4" />
+      </Button>
+      {isOwner && (
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => handleDelete(product._id, product.name)}
+          aria-label={`Delete ${product.name}`}
+          title="Delete Product"
+          className="min-h-[44px] min-w-[44px] p-0 text-slate-500 hover:text-red-700"
+        >
+          <Trash2 className="h-4 w-4" />
+        </Button>
+      )}
+    </div>
+  );
 
   if (isOwner && (!user.shopType || isEditingShopType)) {
     return (
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
+      <PageContainer className="max-w-3xl py-12">
+        <Toast
+          type={feedback.type}
+          message={feedback.message}
+          onDismiss={() => setFeedback({ type: '', message: '' })}
+        />
+        <Card className="p-6 sm:p-8">
           <div className="flex items-center gap-3 mb-4">
             <Package className="w-7 h-7 text-emerald-600" />
-            <h1 className="text-2xl font-extrabold text-slate-900">
+            <h1 className="ui-page-title">
               {user.shopType ? 'Edit Store Type' : 'Set Up Your Store'}
             </h1>
           </div>
-          <p className="text-sm text-slate-600 mb-6">
+          <p className="text-base text-slate-600 mb-6">
             {user.shopType
               ? 'Choose a new store type. Existing products and stock stay unchanged, and categories are merged with the new store type.'
               : 'Choose your store type first. You can add your own products to the inventory next.'}
           </p>
 
-          {feedback.message && (
-            <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
-              {feedback.message}
-            </div>
-          )}
-
           <form onSubmit={handleShopTypeSubmit} className="space-y-4">
             <div>
-              <label htmlFor="shopType" className="block text-xs font-bold uppercase text-slate-700 mb-1.5">
+              <label htmlFor="shopType" className="ui-field-label mb-1.5 block">
                 Store Type *
               </label>
               <select
@@ -489,7 +740,7 @@ const Inventory = () => {
                 required
                 value={selectedShopType}
                 onChange={(e) => setSelectedShopType(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
+                className="ui-input bg-white"
               >
                 <option value="">Select your store type</option>
                 {SHOP_TYPES.map((shopType) => (
@@ -502,10 +753,10 @@ const Inventory = () => {
 
             {selectedShopType === 'Other' && (
               <div>
-                <label htmlFor="customShopType" className="block text-xs font-bold uppercase text-slate-700 mb-1.5">
+                <label htmlFor="customShopType" className="ui-field-label mb-1.5 block">
                   Enter Store Type *
                 </label>
-                <input
+                <Input
                   id="customShopType"
                   type="text"
                   required
@@ -513,146 +764,165 @@ const Inventory = () => {
                   value={customShopType}
                   onChange={(e) => setCustomShopType(e.target.value)}
                   placeholder="e.g. Music Store"
-                  className="w-full px-3 py-2.5 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
             )}
 
-            <button
+            <Button
               type="submit"
               disabled={isSavingShopType || !selectedShopType || (selectedShopType === 'Other' && !customShopType.trim())}
-              className="w-full sm:w-auto px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-sm shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSavingShopType ? 'Saving...' : user.shopType ? 'Save Store Type' : 'Continue to Inventory'}
-            </button>
+            </Button>
             {user.shopType && (
-              <button
+              <Button
                 type="button"
+                variant="secondary"
                 onClick={() => setIsEditingShopType(false)}
-                className="ml-3 px-5 py-2.5 text-slate-600 hover:bg-slate-100 font-semibold rounded-xl text-sm transition"
+                className="ml-3"
               >
                 Cancel
-              </button>
+              </Button>
             )}
           </form>
-        </div>
-      </div>
+        </Card>
+      </PageContainer>
     );
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <PageContainer className="py-8">
+      <Toast
+        type={feedback.type}
+        message={feedback.message}
+        onDismiss={() => setFeedback({ type: '', message: '' })}
+      />
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
+          <h1 className="ui-page-title flex items-center gap-2.5 tracking-tight sm:text-3xl">
             <Package className="w-7 h-7 text-emerald-600" />
             Inventory & Stock Tracker
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="mt-1 text-base text-slate-500">
             Manage your store items, purchase & selling prices, and track low stock.
           </p>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-2">
           {isOwner && (
-            <button
-              type="button"
-              onClick={handleOpenShopTypeEditor}
-              className="inline-flex items-center justify-center px-4 py-2.5 border border-slate-300 text-slate-700 hover:bg-slate-50 font-semibold rounded-xl text-sm transition"
-            >
-              Edit Store Type
-            </button>
+            <>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={handleOpenShopTypeEditor}
+              >
+                Edit Store Type
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={handleOpenImportModal}
+                className="border-emerald-600 text-emerald-700 hover:bg-emerald-50"
+              >
+                <Upload className="w-4 h-4" />
+                Import Products
+              </Button>
+            </>
           )}
-          <button
+          <Button
+            type="button"
+            variant="primary"
             onClick={handleOpenAddModal}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-sm shadow-sm transition"
           >
             <Plus className="w-4 h-4" />
             Add New Product
-          </button>
+          </Button>
         </div>
       </div>
 
-      {/* Feedback Alert */}
-      {feedback.message && (
-        <div
-          className={`mb-6 p-4 rounded-xl flex items-center justify-between gap-3 text-sm font-medium ${
-            feedback.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-              : 'bg-red-50 text-red-800 border border-red-200'
-          }`}
-        >
-          <span>{feedback.message}</span>
-          <button onClick={() => setFeedback({ type: '', message: '' })}>
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
       {/* Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+        <Card>
+          <span className="ui-caption font-bold uppercase tracking-wider">
             Total Catalog Items
           </span>
-          <div className="text-2xl font-black text-slate-900 mt-1">{totalProducts}</div>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-          <span className="text-xs font-bold uppercase tracking-wider text-amber-600">
+          <div className="ui-number mt-1 text-3xl font-black text-slate-900">{totalProducts}</div>
+        </Card>
+        <Card>
+          <span className="ui-caption font-bold uppercase tracking-wider text-amber-700">
             Low Stock Alerts
           </span>
-          <div className="text-2xl font-black text-amber-600 mt-1">{lowStockCount} items</div>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+          <div className="ui-number mt-1 text-3xl font-black text-amber-700">{lowStockCount}</div>
+          <span className="text-sm text-slate-500">items</span>
+        </Card>
+        <Card className="flex items-center justify-between gap-3">
           <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            <span className="ui-caption font-bold uppercase tracking-wider text-red-700">
+              Expiry Alerts
+            </span>
+            <div className="ui-number mt-1 text-3xl font-black text-red-700">{expiryAlertCount}</div>
+            <div className="mt-1 text-sm text-slate-600">Expired or expiring within 30 days</div>
+          </div>
+          <Button
+            type="button"
+            variant={expiryFilter ? 'danger' : 'secondary'}
+            onClick={() => setExpiryFilter(!expiryFilter)}
+            aria-pressed={expiryFilter}
+            className="shrink-0 text-sm"
+          >
+            {expiryFilter ? 'Showing Alerts' : 'Show Alerts'}
+          </Button>
+        </Card>
+        <Card className="flex items-center justify-between gap-3">
+          <div>
+            <span className="ui-caption font-bold uppercase tracking-wider">
               Quick Filter
             </span>
-            <div className="text-xs text-slate-600 mt-1">Show items needing reorder</div>
+            <div className="mt-1 text-sm text-slate-600">Show items needing reorder</div>
           </div>
-          <button
+          <Button
+            type="button"
+            variant={lowStockFilter ? 'primary' : 'secondary'}
             onClick={() => setLowStockFilter(!lowStockFilter)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-              lowStockFilter
-                ? 'bg-amber-600 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
+            aria-pressed={lowStockFilter}
+            className={`shrink-0 text-sm ${lowStockFilter ? 'bg-amber-600 border-amber-600 hover:bg-amber-700' : ''}`}
           >
             {lowStockFilter ? 'Showing Low Stock' : 'Show Low Stock'}
-          </button>
-        </div>
+          </Button>
+        </Card>
       </div>
 
       {/* Filters & Search */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm mb-6 flex flex-col md:flex-row gap-3">
+      <Card className="mb-6 flex flex-col gap-3 p-4 md:flex-row">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-400" />
-          <input
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search products by name, barcode or category..."
-            className="w-full pl-10 pr-4 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+            className="pl-10 pr-4"
           />
         </div>
 
         <div className="relative flex-1 md:max-w-xs">
-          <button
+          <Button
             type="button"
+            variant="secondary"
             aria-haspopup="dialog"
             aria-expanded={isCategoryDropdownOpen}
             onClick={() => {
               if (!isCategoryDropdownOpen) setCategorySearch('');
               setIsCategoryDropdownOpen((open) => !open);
             }}
-            className="w-full inline-flex items-center justify-between gap-2 px-3 py-2 text-sm rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="w-full justify-between"
           >
             <span className="truncate">
               {selectedCategory === 'All' ? 'All Categories' : selectedCategory}
             </span>
             <ChevronDown className="w-4 h-4 shrink-0 text-slate-400" />
-          </button>
+          </Button>
 
           {isCategoryDropdownOpen && (
             <div
@@ -662,56 +932,31 @@ const Inventory = () => {
             >
               <div className="relative p-2 border-b border-slate-100">
                 <Search className="w-4 h-4 absolute left-5 top-4 text-slate-400" />
-                <input
+                <Input
                   type="search"
                   autoFocus
                   value={categorySearch}
                   onChange={(e) => setCategorySearch(e.target.value)}
                   placeholder="Search categories..."
                   aria-label="Search categories"
-                  className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="pl-9 pr-3"
                 />
               </div>
               <div className="max-h-64 overflow-y-auto p-1">
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
                   aria-pressed={selectedCategory === 'All'}
                   onClick={() => {
                     setSelectedCategory('All');
                     setCategorySearch('');
                     setIsCategoryDropdownOpen(false);
                   }}
-                  className="w-full px-3 py-2 text-left text-sm rounded-lg text-slate-700 hover:bg-slate-50"
+                  className="w-full justify-start text-left text-sm"
                 >
                   All Categories
-                </button>
-                {visibleFilterCategories.map((category) => (
-                  <div key={category} className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      aria-pressed={selectedCategory === category}
-                      onClick={() => {
-                        setSelectedCategory(category);
-                        setCategorySearch('');
-                        setIsCategoryDropdownOpen(false);
-                      }}
-                      className="flex-1 min-w-0 px-3 py-2 text-left text-sm rounded-lg text-slate-700 hover:bg-slate-50 truncate"
-                    >
-                      {category}
-                    </button>
-                    {isOwner && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteCategory(category)}
-                        aria-label={`Delete ${category} category`}
-                        title={`Delete ${category} category`}
-                        className="p-2 text-red-600 hover:bg-red-50 rounded-lg"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                ))}
+                </Button>
+                {visibleFilterCategories.map(renderCategoryOption)}
                 {visibleFilterCategories.length === 0 && (
                   <p className="px-3 py-2 text-sm text-slate-500">No matching categories.</p>
                 )}
@@ -721,83 +966,167 @@ const Inventory = () => {
         </div>
 
         {isOwner && (
-          <button
+          <Button
             type="button"
+            variant="secondary"
             onClick={handleOpenAddCategory}
             aria-label="Add category"
             title="Add category"
-            className="inline-flex items-center justify-center px-3 py-2 text-emerald-700 border border-emerald-200 hover:bg-emerald-50 rounded-lg transition"
+            className="gap-1.5 border-emerald-200 text-emerald-700 hover:bg-emerald-50"
           >
             <Plus className="w-4 h-4" />
-          </button>
+            <span>Add category</span>
+          </Button>
         )}
-      </div>
+      </Card>
 
       {/* Products Table */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <Card className="overflow-hidden p-0">
         {loading ? (
-          <div className="p-12 text-center text-slate-500">
-            <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-600" />
-            Loading products...
+          <div className="space-y-3 p-5" role="status" aria-label="Loading products">
+            {[0, 1, 2, 3, 4].map((row) => (
+              <div
+                key={row}
+                className="flex items-center justify-between gap-4 rounded-xl border border-slate-100 p-4"
+              >
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="h-4 w-2/3 animate-pulse rounded bg-slate-200" />
+                  <div className="h-3 w-1/3 animate-pulse rounded bg-slate-100" />
+                </div>
+                <div className="h-4 w-16 animate-pulse rounded bg-slate-100" />
+                <div className="hidden h-4 w-20 animate-pulse rounded bg-slate-100 sm:block" />
+                <div className="h-8 w-16 animate-pulse rounded bg-slate-100" />
+              </div>
+            ))}
           </div>
         ) : products.length === 0 ? (
-          <div className="p-12 text-center">
-            <Package className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-            <h3 className="text-base font-bold text-slate-800">No products found</h3>
-            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+          <div className="ui-empty-state">
+            <div className="ui-empty-state-icon">
+              <Package aria-hidden="true" className="h-6 w-6" />
+            </div>
+            <h3 className="text-lg font-bold text-slate-800">No products found</h3>
+            <p className="max-w-sm text-base text-slate-600">
               Start building your store inventory by clicking "+ Add New Product" above.
             </p>
           </div>
+        ) : visibleProducts.length === 0 ? (
+          <div className="ui-empty-state">
+            <div className="ui-empty-state-icon">
+              <Package aria-hidden="true" className="h-6 w-6" />
+            </div>
+            <h3 className="text-lg font-bold text-slate-800">No expiry alerts found</h3>
+            <p className="max-w-sm text-base text-slate-600">
+              No expired or soon-to-expire products match the current filters.
+            </p>
+          </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <>
+            <div className="grid gap-3 p-4 sm:grid-cols-2 lg:hidden">
+              {visibleProducts.map((p) => {
+                const isLow = p.stock <= p.lowStockThreshold;
+                return (
+                  <Card as="article" key={p._id} className="p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="break-words text-base font-bold text-slate-900">{p.name}</h3>
+                        {p.barcode && (
+                          <p className="mt-0.5 break-all font-mono text-xs text-slate-500">
+                            SKU: {p.barcode}
+                          </p>
+                        )}
+                        {renderExpiryBadge(p)}
+                      </div>
+                      {renderProductActions(p)}
+                    </div>
+
+                    <div className="mt-3">
+                      <Badge variant="neutral">{p.category}</Badge>
+                    </div>
+
+                    <dl className="mt-4 grid grid-cols-2 gap-3">
+                      {isOwner && (
+                        <div>
+                          <dt className="ui-caption">Purchase price</dt>
+                          <dd className="ui-number mt-0.5 text-sm font-semibold text-slate-700">
+                            ₹{p.purchasePrice !== undefined ? Number(p.purchasePrice).toFixed(2) : '0.00'}
+                          </dd>
+                        </div>
+                      )}
+                      <div>
+                        <dt className="ui-caption">MRP (Selling)</dt>
+                        <dd className="ui-number mt-0.5 text-sm font-bold text-emerald-700">
+                          ₹{Number(p.sellingPrice).toFixed(2)}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="ui-caption">Stock in hand</dt>
+                        <dd className="mt-1 flex items-center gap-1.5">
+                          <Badge variant={isLow ? 'danger' : 'success'}>
+                            {p.stock} {p.unit}
+                          </Badge>
+                          {isLow && (
+                            <AlertTriangle
+                              aria-label="Low stock reorder alert"
+                              className="h-4 w-4 text-amber-600"
+                            />
+                          )}
+                        </dd>
+                      </div>
+                    </dl>
+
+                    <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
+                      <span className="text-sm text-slate-600">Adjust stock</span>
+                      {renderStockControls(p)}
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+
+            <div className="hidden overflow-x-auto lg:block">
+            <table className="w-full border-collapse text-left">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  <th className="py-3 px-4">Item Name</th>
-                  <th className="py-3 px-4">Category</th>
-                  {isOwner && <th className="py-3 px-4">Cost (Purchase)</th>}
-                  <th className="py-3 px-4">MRP (Selling)</th>
-                  <th className="py-3 px-4">Stock In Hand</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-500">
+                  <th className="px-4 py-3">Item Name</th>
+                  <th className="px-4 py-3">Category</th>
+                  {isOwner && <th className="px-4 py-3">Cost (Purchase)</th>}
+                  <th className="px-4 py-3">MRP (Selling)</th>
+                  <th className="px-4 py-3">Stock In Hand</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {products.map((p) => {
+              <tbody className="divide-y divide-slate-100 text-base">
+                {visibleProducts.map((p) => {
                   const isLow = p.stock <= p.lowStockThreshold;
                   return (
                     <tr key={p._id} className="hover:bg-slate-50/70 transition">
-                      <td className="py-3.5 px-4 font-semibold text-slate-900">
+                      <td className="px-4 py-3.5 font-semibold text-slate-900">
                         <div>{p.name}</div>
                         {p.barcode && (
-                          <div className="text-[10px] text-slate-400 font-mono">
+                          <div className="font-mono text-xs text-slate-500">
                             SKU: {p.barcode}
                           </div>
                         )}
+                        {renderExpiryBadge(p)}
                       </td>
-                      <td className="py-3.5 px-4">
-                        <span className="inline-block px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">
+                      <td className="px-4 py-3.5">
+                        <Badge variant="neutral">
                           {p.category}
-                        </span>
+                        </Badge>
                       </td>
                       {isOwner && (
-                        <td className="py-3.5 px-4 text-slate-600 font-mono">
+                        <td className="ui-number px-4 py-3.5 font-mono text-slate-600">
                           ₹{p.purchasePrice !== undefined ? Number(p.purchasePrice).toFixed(2) : '0.00'}
                         </td>
                       )}
-                      <td className="py-3.5 px-4 font-bold text-emerald-700">
+                      <td className="ui-number px-4 py-3.5 font-bold text-emerald-700">
                         ₹{Number(p.sellingPrice).toFixed(2)}
                       </td>
-                      <td className="py-3.5 px-4">
+                      <td className="px-4 py-3.5">
                         <div className="flex items-center gap-2">
-                          <span
-                            className={`px-2 py-1 rounded-lg text-xs font-bold ${
-                              isLow
-                                ? 'bg-red-50 text-red-700 border border-red-200'
-                                : 'bg-emerald-50 text-emerald-800'
-                            }`}
-                          >
+                          <Badge variant={isLow ? 'danger' : 'success'}>
                             {p.stock} {p.unit}
-                          </span>
+                          </Badge>
                           {isLow && (
                             <span
                               title="Low stock reorder alert"
@@ -806,65 +1135,200 @@ const Inventory = () => {
                               <AlertTriangle className="w-4 h-4" />
                             </span>
                           )}
-                          <div className="inline-flex rounded border border-slate-200 ml-1">
-                            <button
-                              onClick={() => handleQuickStock(p, -1)}
-                              className="px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-100"
-                              title="Decrease 1"
-                            >
-                              -
-                            </button>
-                            <button
-                              onClick={() => handleQuickStock(p, 1)}
-                              className="px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-100"
-                              title="Add 1"
-                            >
-                              +
-                            </button>
-                          </div>
+                          {renderStockControls(p)}
                         </div>
                       </td>
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            onClick={() => handleOpenEditModal(p)}
-                            className="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition"
-                            title="Edit Product"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </button>
-                          {isOwner && (
-                            <button
-                              onClick={() => handleDelete(p._id, p.name)}
-                              className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
-                              title="Delete Product"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
-                        </div>
+                      <td className="px-4 py-3.5 text-right">
+                        {renderProductActions(p)}
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
-      </div>
+      </Card>
+
+      {isImportModalOpen && (
+        <div className="fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <Card
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="product-import-title"
+            className="max-h-[90vh] w-full max-w-4xl overflow-y-auto p-6"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id="product-import-title" className="ui-section-title">
+                  Import Products
+                </h2>
+                <p className="mt-1 text-base text-slate-500">
+                  Upload CSV or Excel (.xlsx) with up to {MAX_PRODUCT_IMPORT_ROWS} product rows.
+                  Products are created only after you confirm the import.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setIsImportModalOpen(false)}
+                disabled={isImporting || isParsingImport}
+                aria-label="Close product import"
+                className="min-h-[44px] min-w-[44px] p-0 text-slate-500"
+              >
+                <X className="h-5 w-5" />
+              </Button>
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={handleDownloadImportTemplate}
+              >
+                <Download className="w-4 h-4" />
+                Download CSV Template
+              </Button>
+              <input
+                ref={importFileInput}
+                type="file"
+                accept=".csv,.xlsx"
+                className="hidden"
+                onChange={handleImportFileChange}
+                disabled={isParsingImport || isImporting}
+              />
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => importFileInput.current?.click()}
+                disabled={isParsingImport || isImporting}
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                {isParsingImport ? 'Reading file...' : 'Choose CSV or .xlsx'}
+              </Button>
+              {importFileName && <span className="text-sm text-slate-600">{importFileName}</span>}
+            </div>
+
+            <p className="mt-3 text-sm text-slate-500">
+              Required columns: name, purchasePrice, sellingPrice. Optional columns: category,
+              barcode, mrp, gstRate, expiryDate, supplier, stock, unit, lowStockThreshold.
+              Expiry dates in CSV must use YYYY-MM-DD. Unit values: pcs, kg, g, litre, ml, packet,
+              box, dozen, meter.
+            </p>
+
+            {importError && (
+              <p role="alert" className="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
+                {importError}
+              </p>
+            )}
+
+            {importRows.length > 0 && (
+              <div className="mt-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <h3 className="text-sm font-bold text-slate-800">Import preview</h3>
+                  <p className="text-xs text-slate-600">
+                    {importRows.filter((row) => row.errors.length === 0).length} ready ·{' '}
+                    {importRows.filter((row) => row.errors.length > 0).length} invalid (will be skipped)
+                  </p>
+                </div>
+                <div className="max-h-64 overflow-auto border border-slate-200 rounded-xl">
+                  <table className="w-full text-left text-xs">
+                    <thead className="sticky top-0 bg-slate-50 text-slate-500 uppercase">
+                      <tr>
+                        <th className="px-3 py-2">Row</th>
+                        <th className="px-3 py-2">Product</th>
+                        <th className="px-3 py-2">Validation</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {importRows.map((row) => (
+                        <tr key={row.rowNumber}>
+                          <td className="px-3 py-2 text-slate-500">{row.rowNumber}</td>
+                          <td className="px-3 py-2 font-medium text-slate-800">
+                            {row.product.name || 'Unnamed product'}
+                          </td>
+                          <td
+                            className={`px-3 py-2 ${
+                              row.errors.length > 0 ? 'text-red-700' : 'text-emerald-700'
+                            }`}
+                          >
+                            {row.errors.length > 0 ? row.errors.join(' ') : 'Ready'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {isImporting && (
+              <p className="mt-4 text-sm text-emerald-700" role="status" aria-live="polite">
+                Importing {importProgress} of {importRows.filter((row) => row.errors.length === 0).length} products...
+              </p>
+            )}
+
+            {importResult && (
+              <div className="mt-4 p-3 rounded-lg bg-slate-50 border border-slate-200 text-sm">
+                <p className="font-semibold text-slate-800">
+                  Imported {importResult.importedCount}; {importResult.failures.length} failed.
+                </p>
+                {importResult.failures.length > 0 && (
+                  <ul className="mt-2 space-y-1 text-red-700">
+                    {importResult.failures.map((failure) => (
+                      <li key={`${failure.rowNumber}-${failure.name}`}>
+                        Row {failure.rowNumber} ({failure.name}): {failure.message}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setIsImportModalOpen(false)}
+                disabled={isImporting || isParsingImport}
+              >
+                Close
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                onClick={handleImportProducts}
+                disabled={
+                  isImporting ||
+                  isParsingImport ||
+                  Boolean(importResult) ||
+                  !importRows.some((row) => row.errors.length === 0)
+                }
+              >
+                {isImporting
+                  ? `Importing ${importProgress}...`
+                  : importResult
+                    ? 'Import complete'
+                    : `Import ${importRows.filter((row) => row.errors.length === 0).length} Products`}
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
 
       {isAddCategoryOpen && (
         <div className="fixed inset-0 z-[60] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div
+          <Card
             role="dialog"
             aria-modal="true"
             aria-labelledby="add-category-title"
-            className="bg-white w-full max-w-md rounded-2xl shadow-xl border border-slate-200 p-6"
+            className="w-full max-w-md p-6"
           >
-            <h2 id="add-category-title" className="text-lg font-bold text-slate-900">
+            <h2 id="add-category-title" className="ui-section-title">
               Add Custom Category
             </h2>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-base text-slate-500">
               This category will be available across all shop types.
             </p>
 
@@ -876,10 +1340,10 @@ const Inventory = () => {
 
             <form onSubmit={handleAddCategorySubmit} className="mt-5 space-y-4">
               <div>
-                <label htmlFor="newCategoryName" className="block text-xs font-bold uppercase text-slate-700 mb-1.5">
+                <label htmlFor="newCategoryName" className="ui-field-label mb-1.5 block">
                   Category Name *
                 </label>
-                <input
+                <Input
                   id="newCategoryName"
                   type="text"
                   required
@@ -888,120 +1352,126 @@ const Inventory = () => {
                   value={newCategoryName}
                   onChange={(e) => setNewCategoryName(e.target.value)}
                   placeholder="e.g. Mobile Accessories"
-                  className="w-full px-3 py-2.5 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
 
               <div className="flex justify-end gap-2">
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
                   onClick={() => setIsAddCategoryOpen(false)}
                   disabled={isSavingCategory}
-                  className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-xl disabled:opacity-50"
                 >
                   Cancel
-                </button>
-                <button
+                </Button>
+                <Button
                   type="submit"
                   disabled={isSavingCategory || !newCategoryName.trim()}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl disabled:opacity-50"
+                  variant="primary"
                 >
                   <Plus className="w-4 h-4" />
                   {isSavingCategory ? 'Saving...' : 'Add Category'}
-                </button>
+                </Button>
               </div>
             </form>
-          </div>
+          </Card>
         </div>
       )}
 
       {/* Add / Edit Product Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-lg rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
+          <Card
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="product-form-title"
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto p-0"
+          >
             <div className="flex items-center justify-between p-5 border-b border-slate-100">
-              <h2 className="text-lg font-bold text-slate-900">
+              <h2 id="product-form-title" className="ui-section-title">
                 {editingProduct ? 'Edit Product' : 'Add New Product'}
               </h2>
-              <button
+              <Button
+                type="button"
+                variant="ghost"
                 onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
+                aria-label="Close product form"
+                className="min-h-[44px] min-w-[44px] p-0 text-slate-500"
               >
-                <X className="w-5 h-5" />
-              </button>
+                <X className="h-5 w-5" />
+              </Button>
             </div>
 
             <form onSubmit={handleFormSubmit} className="p-5 space-y-4">
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                <label className="ui-field-label mb-1.5 block">
                   Product Name *
                 </label>
-                <input
+                <Input
                   type="text"
                   required
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   placeholder="e.g. Fortune Sunflower Oil (1L) / Tata Salt"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-bold uppercase text-slate-700">
+                    <label className="ui-field-label">
                       Category
                     </label>
                     {isOwner && (
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
                         onClick={handleOpenAddCategory}
                         aria-label="Add category"
                         title="Add category"
-                        className="inline-flex items-center justify-center p-1 text-emerald-700 hover:bg-emerald-50 rounded transition"
+                        className="min-h-[44px] min-w-[44px] p-0 text-emerald-700"
                       >
                         <Plus className="w-4 h-4" />
-                      </button>
+                      </Button>
                     )}
                   </div>
                   <select
                     required
                     value={formData.category}
                     onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
+                    className="ui-input bg-white"
                   >
                     <option value="" disabled>
                       Select a category
                     </option>
-                    {formCategories.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
+                    {formCategories.map((category) => (
+                      <option key={category} value={category}>
+                        {category}
                       </option>
                     ))}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                  <label className="ui-field-label mb-1.5 block">
                     Barcode / SKU (Optional)
                   </label>
-                  <input
+                  <Input
                     type="text"
                     value={formData.barcode}
                     onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
                     placeholder="e.g. 890123456789"
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
               </div>
 
-              <div className={`grid ${isOwner ? 'grid-cols-2' : 'grid-cols-1'} gap-3`}>
+              <div className={isOwner ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'grid grid-cols-1 gap-3'}>
                 {isOwner && (
                   <div>
-                    <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                    <label className="ui-field-label mb-1.5 block">
                       Purchase Price (Wholesale ₹) *
                     </label>
-                    <input
+                    <Input
                       type="number"
                       step="0.01"
                       min="0"
@@ -1009,16 +1479,15 @@ const Inventory = () => {
                       value={formData.purchasePrice}
                       onChange={(e) => setFormData({ ...formData, purchasePrice: e.target.value })}
                       placeholder="0.00"
-                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
                 )}
 
                 <div>
-                  <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
-                    Selling Price / MRP (₹) *
+                  <label className="ui-field-label mb-1.5 block">
+                    Selling Price (₹) *
                   </label>
-                  <input
+                  <Input
                     type="number"
                     step="0.01"
                     min="0"
@@ -1026,17 +1495,73 @@ const Inventory = () => {
                     value={formData.sellingPrice}
                     onChange={(e) => setFormData({ ...formData, sellingPrice: e.target.value })}
                     placeholder="0.00"
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                  <label className="ui-field-label mb-1.5 block">
+                    MRP (₹, Optional)
+                  </label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={formData.mrp}
+                    onChange={(e) => setFormData({ ...formData, mrp: e.target.value })}
+                    placeholder="0.00"
+                  />
+                </div>
+
+                <div>
+                  <label className="ui-field-label mb-1.5 block">
+                    Supplier (Optional)
+                  </label>
+                  <Input
+                    type="text"
+                    maxLength="120"
+                    value={formData.supplier}
+                    onChange={(e) => setFormData({ ...formData, supplier: e.target.value })}
+                    placeholder="Supplier name"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="ui-field-label mb-1.5 block">
+                    GST Rate (%)
+                  </label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max="100"
+                    value={formData.gstRate}
+                    onChange={(e) => setFormData({ ...formData, gstRate: e.target.value })}
+                    placeholder="0"
+                  />
+                </div>
+
+                <div>
+                  <label className="ui-field-label mb-1.5 block">
+                    Expiry Date (Optional)
+                  </label>
+                  <Input
+                    type="date"
+                    value={formData.expiryDate}
+                    onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="ui-field-label mb-1.5 block">
                     Initial Stock *
                   </label>
-                  <input
+                  <Input
                     type="number"
                     step="any"
                     min="0"
@@ -1044,18 +1569,17 @@ const Inventory = () => {
                     value={formData.stock}
                     onChange={(e) => setFormData({ ...formData, stock: e.target.value })}
                     placeholder="0"
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                  <label className="ui-field-label mb-1.5 block">
                     Unit
                   </label>
                   <select
                     value={formData.unit}
                     onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
+                    className="ui-input bg-white"
                   >
                     {UNITS.map((u) => (
                       <option key={u} value={u}>
@@ -1066,10 +1590,10 @@ const Inventory = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase text-slate-700 mb-1">
+                  <label className="ui-field-label mb-1.5 block">
                     Low Stock Alert
                   </label>
-                  <input
+                  <Input
                     type="number"
                     min="0"
                     value={formData.lowStockThreshold}
@@ -1077,31 +1601,30 @@ const Inventory = () => {
                       setFormData({ ...formData, lowStockThreshold: e.target.value })
                     }
                     placeholder="5"
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
               </div>
 
-              <div className="pt-3 flex items-center justify-end gap-3 border-t border-slate-100">
-                <button
+              <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-3">
+                <Button
                   type="button"
+                  variant="secondary"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition"
                 >
                   Cancel
-                </button>
-                <button
+                </Button>
+                <Button
                   type="submit"
-                  className="px-5 py-2 rounded-xl text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition"
+                  variant="primary"
                 >
                   {editingProduct ? 'Save Changes' : 'Add to Inventory'}
-                </button>
+                </Button>
               </div>
             </form>
-          </div>
+          </Card>
         </div>
       )}
-    </div>
+    </PageContainer>
   );
 };
 
