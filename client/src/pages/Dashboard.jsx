@@ -277,33 +277,40 @@ const Dashboard = () => {
 
   return (
     <PageContainer>
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-slate-200 bg-gradient-to-r from-white via-white to-emerald-50/40 p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-700">
+          <p className="inline-flex items-center gap-1.5 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-800">
+            <Store aria-hidden="true" className="h-3.5 w-3.5" />
             {isOwner ? 'Owner workspace' : 'Counter workspace'}
           </p>
-          <h1 className="ui-page-title mt-1 tracking-tight sm:text-3xl">
+          <h1 className="ui-page-title mt-2 tracking-tight sm:text-3xl">
             {isOwner ? 'Store overview' : 'Your dashboard'}
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            {new Date().toLocaleDateString('en-IN', {
-              weekday: 'long',
-              day: 'numeric',
-              month: 'long',
-              year: 'numeric',
-            })}
-            <span className="mx-2 text-slate-300">•</span>
-            Updates automatically every 30 seconds
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500">
+            <span className="inline-flex items-center gap-1.5">
+              <Clock aria-hidden="true" className="h-3.5 w-3.5 text-slate-400" />
+              {new Date().toLocaleDateString('en-IN', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric',
+              })}
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 font-medium text-slate-600 ring-1 ring-slate-200">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              Updates every 30 seconds
+            </span>
           </p>
         </div>
         <Button
           variant="secondary"
           onClick={handleRefresh}
           disabled={refreshing}
-          className="self-start sm:self-auto"
+          aria-label={refreshing ? 'Refreshing dashboard data' : 'Refresh dashboard data'}
+          className="min-h-11 self-start rounded-xl border-slate-200 bg-white px-4 font-bold shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50 sm:self-auto"
         >
-          <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
-          Refresh
+          <RefreshCw aria-hidden="true" className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+          {refreshing ? 'Refreshing…' : 'Refresh'}
         </Button>
       </div>
 
@@ -325,62 +332,71 @@ const Dashboard = () => {
 
       {/* Welcome Hero Banner */}
       <div
-        className={`relative mb-6 overflow-hidden rounded-3xl p-4 text-white shadow-lg sm:p-6 ${
+        className={`relative mb-6 overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:p-7 ${
           isOwner
             ? 'bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-700'
             : 'bg-gradient-to-r from-slate-800 via-slate-700 to-emerald-800'
         }`}
       >
-        <div className="absolute right-0 top-0 translate-x-8 -translate-y-8 w-64 h-64 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-sm text-xs font-semibold uppercase tracking-wider text-white mb-3">
-              <ShieldCheck className="w-4 h-4 text-emerald-200" />
-              <span>
-                {isOwner ? '👑 Shop Owner Account' : '👷 Counter Staff Account'}
-              </span>
+        <div className="pointer-events-none absolute right-0 top-0 h-64 w-64 translate-x-8 -translate-y-8 rounded-full bg-white/10 blur-2xl" />
+        <div className="pointer-events-none absolute bottom-0 left-1/3 h-40 w-40 translate-y-20 rounded-full bg-teal-300/10 blur-2xl" />
+        <div className="relative z-10 flex flex-col justify-between gap-6 md:flex-row md:items-center">
+          <div className="max-w-2xl">
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-white backdrop-blur-sm">
+              <ShieldCheck aria-hidden="true" className="h-4 w-4 text-emerald-200" />
+              {isOwner ? 'Shop owner account' : 'Counter staff account'}
             </div>
-            <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+            <h1 className="text-3xl font-black tracking-tight sm:text-4xl">
               Hello, {user?.name}!
             </h1>
-            <p className="mt-2 max-w-xl text-base text-emerald-100">
+            <p className="mt-3 max-w-xl text-sm leading-relaxed text-emerald-100 sm:text-base">
               {isOwner ? (
                 <>
-                  Managing <span className="font-bold text-white">{user?.shopName || 'ShopSathi Store'}</span>.
-                  Here is your real-time store financial summary.
+                  An at-a-glance view of{' '}
+                  <span className="font-bold text-white">{user?.shopName || 'your store'}</span>
+                  {' '}sales, profit, inventory, and customer credit.
                 </>
               ) : (
                 <>
-                  Logged in at counter for{' '}
+                  You’re on counter at{' '}
                   <span className="font-bold text-white">{user?.shopName || 'ShopSathi Store'}</span>.
-                  Ready for customer billing and stock lookups.
+                  Ready for customer billing and quick stock lookups.
                 </>
               )}
             </p>
           </div>
 
-          <div className="flex min-w-[220px] flex-col gap-2 rounded-2xl border border-white/20 bg-white/10 p-3 backdrop-blur-md sm:p-4">
-            <div className="flex items-center justify-between text-xs text-emerald-100">
-              <div className="flex items-center gap-2">
-                <Store className="w-4 h-4 text-emerald-300" />
-                <span className="font-medium truncate">{user?.shopName || 'Retail Store'}</span>
+          <div className="flex w-full max-w-sm flex-col gap-3 rounded-2xl border border-white/70 bg-white p-4 text-slate-700 shadow-xl sm:p-5 md:min-w-[280px]">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400">
+                  Store profile
+                </p>
+                <div className="mt-1 flex min-w-0 items-center gap-2">
+                  <Store aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-700" />
+                  <span className="truncate text-sm font-bold text-slate-900">
+                    {user?.shopName || 'Retail Store'}
+                  </span>
+                </div>
               </div>
               {isOwner && (
                 <Link
                   to="/settings"
-                  className="text-[10px] text-emerald-200 hover:text-white underline"
+                  className="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
-                  Edit
+                  Edit details
                 </Link>
               )}
             </div>
-            <div className="flex items-center gap-2 text-xs text-emerald-100">
-              <Phone className="w-4 h-4 text-emerald-300" />
-              <span>{user?.phone}</span>
-            </div>
-            <div className="flex items-center gap-2 text-xs text-emerald-100">
-              <Mail className="w-4 h-4 text-emerald-300" />
-              <span className="truncate">{user?.email}</span>
+            <div className="space-y-2 border-t border-slate-100 pt-3">
+              <div className="flex min-w-0 items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-2 text-xs text-slate-600">
+                <Phone aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400" />
+                <span className="truncate">{user?.phone || 'Phone not added'}</span>
+              </div>
+              <div className="flex min-w-0 items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-2 text-xs text-slate-600">
+                <Mail aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400" />
+                <span className="truncate">{user?.email || 'Email not added'}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -394,29 +410,31 @@ const Dashboard = () => {
       >
         <Link
           to="/billing"
-          className="flex items-center justify-between p-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition group"
+          className="group flex min-h-24 items-center justify-between gap-3 rounded-2xl border border-emerald-700 bg-gradient-to-br from-emerald-600 to-emerald-700 p-4 text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
         >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
-              <Receipt className="w-5 h-5 text-white" />
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/20">
+              <Receipt aria-hidden="true" className="h-5 w-5 text-white" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="font-bold text-sm">POS Billing</div>
               <div className="text-xs text-emerald-100">10-sec Invoice Generator</div>
             </div>
           </div>
-          <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 transition group-hover:bg-white/20">
+            <ArrowRight aria-hidden="true" className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+          </span>
         </Link>
 
         <Link
           to="/inventory"
-          className="flex items-center justify-between p-4 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-900 shadow-sm transition group"
+          className="group flex min-h-24 items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:bg-blue-50/30 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
         >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600">
-              <Package className="w-5 h-5" />
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700 ring-1 ring-blue-100">
+              <Package aria-hidden="true" className="h-5 w-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="font-bold text-sm">
                 {isOwner ? 'Manage Inventory' : 'Product Catalog'}
               </div>
@@ -425,42 +443,48 @@ const Dashboard = () => {
               </div>
             </div>
           </div>
-          <ArrowRight className="w-4 h-4 text-slate-400 group-hover:translate-x-1 transition-transform" />
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-50 text-slate-400 transition group-hover:bg-blue-100 group-hover:text-blue-700">
+            <ArrowRight aria-hidden="true" className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+          </span>
         </Link>
 
         {isOwner && (
           <Link
             to="/ledger"
-            className="flex items-center justify-between p-4 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-900 shadow-sm transition group"
+            className="group flex min-h-24 items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm transition hover:-translate-y-0.5 hover:border-amber-200 hover:bg-amber-50/30 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
           >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600">
-                <BookOpen className="w-5 h-5" />
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700 ring-1 ring-amber-100">
+                <BookOpen aria-hidden="true" className="h-5 w-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="font-bold text-sm">Customer Credit Ledger</div>
                 <div className="text-xs text-slate-500">Customer balances & payments</div>
               </div>
             </div>
-            <ArrowRight className="w-4 h-4 text-slate-400 group-hover:translate-x-1 transition-transform" />
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-50 text-slate-400 transition group-hover:bg-amber-100 group-hover:text-amber-700">
+              <ArrowRight aria-hidden="true" className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+            </span>
           </Link>
         )}
 
         {isOwner && (
           <Link
             to="/settings"
-            className="flex items-center justify-between p-4 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-900 shadow-sm transition group"
+            className="group flex min-h-24 items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm transition hover:-translate-y-0.5 hover:border-violet-200 hover:bg-violet-50/30 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2"
           >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-purple-50 flex items-center justify-center text-purple-600">
-                <Settings className="w-5 h-5" />
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-700 ring-1 ring-violet-100">
+                <Settings aria-hidden="true" className="h-5 w-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="font-bold text-sm">Settings & Staff</div>
                 <div className="text-xs text-slate-500">Store info & staff logins</div>
               </div>
             </div>
-            <ArrowRight className="w-4 h-4 text-slate-400 group-hover:translate-x-1 transition-transform" />
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-50 text-slate-400 transition group-hover:bg-violet-100 group-hover:text-violet-700">
+              <ArrowRight aria-hidden="true" className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+            </span>
           </Link>
         )}
       </div>
@@ -525,13 +549,13 @@ const Dashboard = () => {
         } gap-5 mb-8`}
       >
         {/* Sales Card */}
-        <Card className="border-emerald-100 bg-gradient-to-br from-white to-emerald-50/60 transition hover:-translate-y-0.5 hover:shadow-md">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+        <Card className="flex h-full flex-col border-emerald-100 bg-gradient-to-br from-white to-emerald-50/60 p-5 transition hover:-translate-y-0.5 hover:shadow-md">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <span className="text-sm font-bold text-slate-600">
               {isOwner ? "Today's Total Sales" : "My Counter Sales Today"}
             </span>
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <IndianRupee className="w-5 h-5" />
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100/70 text-emerald-700">
+              <IndianRupee aria-hidden="true" className="h-5 w-5" />
             </div>
           </div>
           <div className="ui-number text-3xl font-black tracking-tight text-slate-950" aria-busy={loading}>
@@ -544,20 +568,20 @@ const Dashboard = () => {
               formatCurrency(stats.todaySales)
             )}
           </div>
-          <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
-            <Clock className="w-3.5 h-3.5 text-slate-400" />
+          <p className="mt-auto flex items-center gap-1.5 pt-2 text-xs text-slate-500">
+            <Clock aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-slate-400" />
             {stats.todayBillsCount} bill(s) generated today
           </p>
         </Card>
 
         {isOwner && (
-          <Card className="border-teal-100 bg-gradient-to-br from-white to-teal-50/60 transition hover:-translate-y-0.5 hover:shadow-md">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-teal-700">
+          <Card className="flex h-full flex-col border-teal-100 bg-gradient-to-br from-white to-teal-50/60 p-5 transition hover:-translate-y-0.5 hover:shadow-md">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <span className="text-sm font-bold text-teal-800">
                 Today's Gross Profit
               </span>
-              <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center">
-                <IndianRupee className="w-5 h-5" />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-100/70 text-teal-700">
+                <IndianRupee aria-hidden="true" className="h-5 w-5" />
               </div>
             </div>
             <div className="ui-number text-3xl font-black tracking-tight text-teal-700" aria-busy={loading}>
@@ -570,7 +594,7 @@ const Dashboard = () => {
                 formatCurrency(stats.todayProfit ?? 0)
               )}
             </div>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="mt-auto pt-2 text-xs leading-relaxed text-slate-500">
               Tracked products only; excludes custom items, unknown costs, and tax.
             </p>
           </Card>
@@ -578,13 +602,13 @@ const Dashboard = () => {
 
         {/* Outstanding customer credit (owner only) */}
         {isOwner && (
-          <Card className="border-amber-100 bg-gradient-to-br from-white to-amber-50/70 transition hover:-translate-y-0.5 hover:shadow-md">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-amber-700">
+          <Card className="flex h-full flex-col border-amber-100 bg-gradient-to-br from-white to-amber-50/70 p-5 transition hover:-translate-y-0.5 hover:shadow-md">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <span className="text-sm font-bold text-amber-800">
                 Outstanding Customer Credit
               </span>
-              <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                <BookOpen className="w-5 h-5" />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100/70 text-amber-700">
+                <BookOpen aria-hidden="true" className="h-5 w-5" />
               </div>
             </div>
             <div className="ui-number text-3xl font-black tracking-tight text-amber-700" aria-busy={loading}>
@@ -597,18 +621,18 @@ const Dashboard = () => {
                 formatCurrency(stats.totalPendingUdhaar ?? 0)
               )}
             </div>
-            <p className="text-xs text-slate-500 mt-1">Customer credit outstanding</p>
+            <p className="mt-auto pt-2 text-xs text-slate-500">Customer credit outstanding</p>
           </Card>
         )}
 
         {/* Catalog Items */}
-        <Card className="border-blue-100 bg-gradient-to-br from-white to-blue-50/50 transition hover:-translate-y-0.5 hover:shadow-md">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+        <Card className="flex h-full flex-col border-blue-100 bg-gradient-to-br from-white to-blue-50/50 p-5 transition hover:-translate-y-0.5 hover:shadow-md">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <span className="text-sm font-bold text-slate-600">
               Catalog Items
             </span>
-            <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <Package className="w-5 h-5" />
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-100/70 text-blue-700">
+              <Package aria-hidden="true" className="h-5 w-5" />
             </div>
           </div>
           <div className="ui-number text-3xl font-black tracking-tight text-slate-950" aria-busy={loading}>
@@ -621,7 +645,7 @@ const Dashboard = () => {
               stats.totalProducts
             )}
           </div>
-          <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
+          <p className="mt-auto flex items-center gap-1 pt-2 text-xs text-slate-500">
             {loading ? (
               <>
                 <span className="sr-only" role="status">Loading stock status</span>
@@ -645,13 +669,13 @@ const Dashboard = () => {
 
         {/* Customer and staff count (owner only) */}
         {isOwner && (
-          <Card className="border-violet-100 bg-gradient-to-br from-white to-violet-50/50 transition hover:-translate-y-0.5 hover:shadow-md">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          <Card className="flex h-full flex-col border-violet-100 bg-gradient-to-br from-white to-violet-50/50 p-5 transition hover:-translate-y-0.5 hover:shadow-md">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <span className="text-sm font-bold text-slate-600">
                 Customers & Staff
               </span>
-              <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-                <Users className="w-5 h-5" />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-100/70 text-violet-700">
+                <Users aria-hidden="true" className="h-5 w-5" />
               </div>
             </div>
             <div className="ui-number text-3xl font-black tracking-tight text-slate-950" aria-busy={loading}>
@@ -664,14 +688,14 @@ const Dashboard = () => {
                 stats.totalCustomers || 0
               )}
             </div>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="mt-auto pt-2 text-xs text-slate-500">
               {loading ? (
                 <Skeleton className="h-3 w-36" />
               ) : (
                 `${stats.staffCount || 0} staff counter account(s)`
               )}
             </p>
-            <div className="mt-2 max-h-24 overflow-y-auto divide-y divide-slate-100">
+            <div className="mt-3 max-h-24 overflow-y-auto divide-y divide-slate-100">
               {loading ? (
                 <div className="space-y-2 py-1" role="status" aria-label="Loading staff accounts">
                   {[0, 1, 2].map((row) => (
@@ -686,7 +710,10 @@ const Dashboard = () => {
                   </div>
                 ))
               ) : (
-                <p className="py-1.5 text-xs text-slate-400">No staff registered yet.</p>
+                <div className="flex items-center gap-2 rounded-lg border border-dashed border-violet-200 bg-violet-50/60 px-3 py-2.5">
+                  <Users aria-hidden="true" className="h-4 w-4 shrink-0 text-violet-500" />
+                  <p className="text-xs font-medium text-slate-600">No staff registered yet.</p>
+                </div>
               )}
             </div>
           </Card>
@@ -714,19 +741,56 @@ const Dashboard = () => {
         )}
       </div>
 
-      <Card as="section" className="mb-7 overflow-hidden border-red-100 p-0">
-        <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div>
-            <h2 className="text-lg font-extrabold text-slate-950">Low-stock products</h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Showing up to 5 of {stats.lowStockCount || 0} items that need restocking.
-            </p>
+      <Card
+        as="section"
+        className={`mb-7 overflow-hidden p-0 ${
+          !loading && !statsError && stats.lowStockCount === 0
+            ? 'border-emerald-100'
+            : 'border-red-100'
+        }`}
+      >
+        <div className="flex flex-col gap-3 border-b border-slate-100 bg-gradient-to-r from-red-50/40 via-white to-white p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex items-start gap-3">
+            <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+              !loading && !statsError && stats.lowStockCount === 0
+                ? 'bg-emerald-100/70 text-emerald-700'
+                : 'bg-red-100/70 text-red-700'
+            }`}>
+              {stats.lowStockCount === 0 && !loading && !statsError ? (
+                <CheckCircle2 aria-hidden="true" className="h-5 w-5" />
+              ) : (
+                <AlertTriangle aria-hidden="true" className="h-5 w-5" />
+              )}
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-extrabold text-slate-950">Low-stock products</h2>
+                {!loading && !statsError && (
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${
+                    stats.lowStockCount > 0
+                      ? 'bg-red-100 text-red-700'
+                      : 'bg-emerald-100 text-emerald-800'
+                  }`}>
+                    {stats.lowStockCount} {stats.lowStockCount === 1 ? 'item' : 'items'}
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-xs text-slate-500">
+                {loading
+                  ? 'Checking inventory levels…'
+                  : statsError
+                    ? 'Inventory status is temporarily unavailable.'
+                    : stats.lowStockCount > 0
+                      ? `Showing ${lowStockProducts.length} of ${stats.lowStockCount} items that need restocking.`
+                      : 'Items at or below their reorder level will appear here.'}
+              </p>
+            </div>
           </div>
           <Link
             to="/inventory"
-            className="inline-flex items-center gap-1 text-sm font-bold text-emerald-700 hover:underline"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-2 text-sm font-bold text-emerald-700 transition hover:bg-emerald-50"
           >
-            View inventory <ArrowRight className="h-4 w-4" />
+            View inventory <ArrowRight aria-hidden="true" className="h-4 w-4" />
           </Link>
         </div>
 
@@ -752,13 +816,18 @@ const Dashboard = () => {
         ) : statsError ? (
           <div className="p-5 text-sm text-slate-500">Low-stock products are unavailable.</div>
         ) : lowStockProducts.length === 0 ? (
-          <div className="ui-empty-state">
-            <div className="ui-empty-state-icon">
-              <CheckCircle2 aria-hidden="true" className="h-6 w-6" />
+          <div className="px-5 py-6 sm:px-6">
+            <div className="flex items-center gap-3 rounded-xl border border-emerald-100 bg-emerald-50/60 p-4">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-emerald-700 shadow-sm ring-1 ring-emerald-100">
+                <CheckCircle2 aria-hidden="true" className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-emerald-900">Stock levels look good</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-emerald-800">
+                  No products are currently at or below their reorder threshold.
+                </p>
+              </div>
             </div>
-            <p className="text-base font-medium text-slate-700">
-              No products currently need restocking.
-            </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -786,9 +855,14 @@ const Dashboard = () => {
       </Card>
 
       <Card as="section" className="mb-7 overflow-hidden border-emerald-100 p-0">
-        <div className="border-b border-slate-100 p-5 sm:px-6">
-          <h2 className="text-lg font-extrabold text-slate-950">Top-selling products</h2>
-          <p className="mt-1 text-xs text-slate-500">Last 7 days, ranked by quantity sold.</p>
+        <div className="flex items-center gap-3 border-b border-slate-100 bg-gradient-to-r from-emerald-50/60 via-white to-white p-5 sm:px-6">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100/70 text-emerald-700">
+            <Package aria-hidden="true" className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-lg font-extrabold text-slate-950">Top-selling products</h2>
+            <p className="mt-1 text-xs text-slate-500">Last 7 days · ranked by quantity sold</p>
+          </div>
         </div>
 
         {loading ? (
@@ -815,22 +889,25 @@ const Dashboard = () => {
             </p>
           </div>
         ) : (
-          <ol className="divide-y divide-slate-100">
+          <ol className="space-y-2 p-4 sm:p-5">
             {topSellingProducts.map((product, index) => (
               <li
                 key={product.productId}
-                className="flex items-center justify-between gap-4 px-5 py-3 sm:px-6"
+                className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-white p-3 transition hover:border-emerald-200 hover:bg-emerald-50/30"
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-xs font-bold text-emerald-700">
-                    {index + 1}
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100/70 text-xs font-extrabold text-emerald-800">
+                    #{index + 1}
                   </span>
-                  <span className="truncate text-sm font-semibold text-slate-800">
+                  <span className="truncate text-sm font-bold text-slate-900">
                     {product.name}
                   </span>
                 </div>
-                <span className="shrink-0 text-sm font-extrabold text-emerald-700">
-                  {Number(product.unitsSold).toLocaleString()} sold
+                <span className="shrink-0 rounded-lg bg-emerald-50 px-3 py-1.5 text-right text-xs font-bold text-emerald-800">
+                  <span className="ui-number text-sm font-extrabold">
+                    {Number(product.unitsSold).toLocaleString()}
+                  </span>{' '}
+                  sold
                 </span>
               </li>
             ))}
@@ -839,7 +916,7 @@ const Dashboard = () => {
       </Card>
 
       <Card as="section" className="mb-7 overflow-hidden border-blue-100 p-0">
-        <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        <div className="flex flex-col gap-4 border-b border-slate-100 bg-gradient-to-r from-blue-50/60 via-white to-white p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
             <h2 className="text-lg font-extrabold text-slate-950">
               {salesChartDays}-day sales
@@ -847,20 +924,20 @@ const Dashboard = () => {
             <p className="mt-1 text-xs text-slate-500">
               Daily bill totals · India Standard Time
             </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <div className="rounded-lg bg-emerald-50 px-3 py-1.5">
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <div className="rounded-xl border border-emerald-100 bg-white px-3 py-2 shadow-sm">
+                <span className="block text-[10px] font-bold uppercase tracking-wide text-emerald-700">
                   Range total
                 </span>
-                <span className="ml-2 text-xs font-bold text-emerald-900">
+                <span className="ui-number mt-0.5 block text-sm font-extrabold text-emerald-900">
                   {formatCurrency(totalChartSales)}
                 </span>
               </div>
-              <div className="rounded-lg bg-slate-100 px-3 py-1.5">
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+              <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
+                <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500">
                   Daily average
                 </span>
-                <span className="ml-2 text-xs font-bold text-slate-800">
+                <span className="ui-number mt-0.5 block text-sm font-extrabold text-slate-800">
                   {formatCurrency(averageChartSales)}
                 </span>
               </div>
@@ -868,12 +945,12 @@ const Dashboard = () => {
           </div>
           <form
             onSubmit={handleSalesChartRangeSubmit}
-            className="flex flex-col gap-2"
+            className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white/80 p-3 shadow-sm sm:p-4"
             aria-label="Sales chart date range"
           >
             <div className="flex flex-wrap items-end gap-2">
               <div className="flex flex-col gap-1">
-                <label htmlFor="sales-chart-start" className="text-[11px] font-semibold text-slate-500">
+                <label htmlFor="sales-chart-start" className="text-xs font-bold text-slate-600">
                   From
                 </label>
                 <input
@@ -887,11 +964,11 @@ const Dashboard = () => {
                       startDate: event.target.value,
                     }))
                   }
-                  className="min-h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                  className="min-h-10 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label htmlFor="sales-chart-end" className="text-[11px] font-semibold text-slate-500">
+                <label htmlFor="sales-chart-end" className="text-xs font-bold text-slate-600">
                   To
                 </label>
                 <input
@@ -906,7 +983,7 @@ const Dashboard = () => {
                       endDate: event.target.value,
                     }))
                   }
-                  className="min-h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                  className="min-h-10 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                 />
               </div>
               <Button type="submit" variant="secondary" disabled={Boolean(salesChartRangeError) || salesChartLoading}>
@@ -970,19 +1047,21 @@ const Dashboard = () => {
                     maxDailySales > 0 ? (totalSales / maxDailySales) * 100 : 0;
 
                   return (
-                    <div key={day.date} className={`${salesChartCellClass} text-center`}>
+                    <div key={day.date} className={`${salesChartCellClass} rounded-xl px-1 pt-2 text-center transition hover:bg-blue-50/50`}>
                       <p
-                        className="truncate text-[10px] font-semibold text-slate-600 sm:text-xs"
+                        className={`truncate text-[10px] sm:text-xs ${
+                          totalSales > 0 ? 'font-extrabold text-slate-800' : 'font-medium text-slate-400'
+                        }`}
                         title={formatCurrency(totalSales)}
                       >
                         {formatCurrency(totalSales)}
                       </p>
-                      <div className="mt-2 flex h-28 items-end justify-center border-b border-slate-300">
+                      <div className="mt-2 flex h-28 items-end justify-center rounded-t-lg border-b border-slate-300 bg-slate-50/70">
                         <div
-                          className={`w-full max-w-[3rem] transition-all ${
+                          className={`transition-all ${
                             totalSales > 0
-                              ? 'rounded-t-md bg-gradient-to-t from-emerald-600 to-emerald-400 shadow-sm'
-                              : 'h-1 rounded-full bg-slate-300'
+                              ? 'w-full max-w-[3rem] rounded-t-lg bg-gradient-to-t from-emerald-600 to-emerald-400 shadow-sm'
+                              : 'h-1.5 w-3 rounded-full bg-slate-300'
                           }`}
                           style={totalSales > 0 ? { height: `${Math.max(barHeight, 4)}%` } : undefined}
                           role="img"
@@ -1006,27 +1085,31 @@ const Dashboard = () => {
           <div className="flex flex-col gap-4 border-b border-amber-100 bg-gradient-to-r from-amber-50 via-white to-white p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <div className="flex items-start gap-3">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
-                <BookOpen className="h-5 w-5" />
+                <BookOpen aria-hidden="true" className="h-5 w-5" />
               </div>
               <div>
-                <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-700">
-                  Credit book
-                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-700">
+                    Credit book
+                  </p>
+                  <span className="rounded-full border border-amber-200 bg-white/80 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                    {invoiceTotal} invoice{invoiceTotal === 1 ? '' : 's'}
+                  </span>
+                </div>
                 <h2 className="mt-1 text-lg font-extrabold text-slate-950 sm:text-xl">
                   Credit invoices
                 </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  {invoiceTotal} invoice{invoiceTotal === 1 ? '' : 's'} across all pages
-                  {' · '}payments update the live customer ledger balance
+                <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                  Review credit sales and follow customer balances and payments.
                 </p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <div className="rounded-xl border border-amber-200 bg-white px-4 py-2">
+              <div className="min-w-40 rounded-xl border border-amber-200 bg-white px-4 py-2.5 shadow-sm">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                   Total outstanding
                 </p>
-                <p className="mt-0.5 text-lg font-black text-amber-700">
+                <p className="ui-number mt-0.5 text-xl font-black text-amber-700">
                   {formatCurrency(stats.totalPendingUdhaar)}
                 </p>
               </div>
@@ -1135,14 +1218,22 @@ const Dashboard = () => {
               </button>
             </div>
           ) : (
-            <div className="ui-empty-state px-5 py-10 sm:px-6">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
-                <Receipt className="h-5 w-5" />
+            <div className="px-5 py-7 sm:px-6">
+              <div className="mx-auto flex max-w-md flex-col items-center rounded-2xl border border-dashed border-amber-200 bg-amber-50/50 px-5 py-7 text-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-amber-700 shadow-sm ring-1 ring-amber-100">
+                  <Receipt aria-hidden="true" className="h-5 w-5" />
+                </div>
+                <p className="mt-3 font-bold text-slate-900">No credit invoices yet</p>
+                <p className="mt-1 text-sm leading-relaxed text-slate-600">
+                  Credit sales created at the billing counter will appear here. Customer balances and payments are available in the Credit Ledger.
+                </p>
+                <Link
+                  to="/billing"
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-amber-700"
+                >
+                  Create a credit invoice <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                </Link>
               </div>
-              <p className="mt-3 font-semibold text-slate-800">No credit invoices yet</p>
-              <p className="mt-1 text-sm text-slate-500">
-                Credit invoices created at the billing counter will appear here.
-              </p>
             </div>
           )}
         </Card>
@@ -1156,13 +1247,18 @@ const Dashboard = () => {
       >
         {/* Recent Bills */}
         <Card className="p-5">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
-            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Receipt className="w-4 h-4 text-emerald-600" />{' '}
+          <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <h2 className="flex min-w-0 items-center gap-2 text-sm font-bold text-slate-900">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50">
+                <Receipt aria-hidden="true" className="h-4 w-4 text-emerald-700" />
+              </span>
               {isOwner ? 'Recent Store Bills' : 'My Recent Counter Bills'}
             </h2>
-            <Link to="/billing" className="text-xs font-bold text-emerald-600 hover:underline">
-              Open POS →
+            <Link
+              to="/billing"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-50"
+            >
+              Open POS <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
             </Link>
           </div>
 
@@ -1183,15 +1279,19 @@ const Dashboard = () => {
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-100">
+            <div className="space-y-2">
               {stats.recentBills.map((bill) => (
-                <div key={bill._id} className="py-3 flex items-center justify-between gap-3 text-sm">
-                  <div>
-                    <div className="font-bold text-slate-900">
+                <div
+                  key={bill._id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/60 p-3 transition hover:border-emerald-200 hover:bg-emerald-50/30"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-bold text-slate-900">
                       {bill.customerName || 'Walk-in Customer'}
                     </div>
-                    <div className="text-xs text-slate-500">
-                      {bill.invoiceNumber} •{' '}
+                    <div className="mt-1 truncate text-xs text-slate-500">
+                      <span className="font-semibold text-slate-600">{bill.invoiceNumber}</span>
+                      {' · '}
                       {new Date(bill.createdAt).toLocaleTimeString([], {
                         hour: '2-digit',
                         minute: '2-digit',
@@ -1201,11 +1301,11 @@ const Dashboard = () => {
                       )}
                     </div>
                   </div>
-                  <div className="text-right">
-                    <div className="ui-number font-extrabold text-slate-900">
+                  <div className="shrink-0 text-right">
+                    <div className="ui-number text-sm font-extrabold text-slate-900">
                       {formatCurrency(bill.totalAmount || 0)}
                     </div>
-                    <span className="inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-600">
+                    <span className="mt-1 inline-block rounded-full bg-white px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600 ring-1 ring-slate-200">
                       {bill.paymentMethod}
                     </span>
                   </div>
@@ -1218,12 +1318,18 @@ const Dashboard = () => {
         {/* Owner-only recent customer ledger activity */}
         {isOwner && (
           <Card className="p-5">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
-              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-amber-600" /> Recent Customer Ledger Activity
+            <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <h2 className="flex min-w-0 items-center gap-2 text-sm font-bold text-slate-900">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50">
+                  <BookOpen aria-hidden="true" className="h-4 w-4 text-amber-700" />
+                </span>
+                Recent Customer Ledger Activity
               </h2>
-              <Link to="/ledger" className="text-xs font-bold text-amber-600 hover:underline">
-                Open Credit Ledger →
+              <Link
+                to="/ledger"
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-2 text-xs font-bold text-amber-700 transition hover:bg-amber-50"
+              >
+                Open Ledger <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
               </Link>
             </div>
 
@@ -1244,17 +1350,21 @@ const Dashboard = () => {
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="space-y-2">
                 {stats.recentLedger.map((tx) => {
                   const isDebit = tx.type === 'DEBIT';
                   return (
                     <div
                       key={tx._id}
-                      className="py-3 flex items-center justify-between gap-3 text-sm"
+                      className={`flex items-center justify-between gap-3 rounded-xl border p-3 transition ${
+                        isDebit
+                          ? 'border-red-100 bg-red-50/40 hover:bg-red-50/70'
+                          : 'border-emerald-100 bg-emerald-50/40 hover:bg-emerald-50/70'
+                      }`}
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex min-w-0 items-center gap-3">
                         <div
-                          className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
                             isDebit
                               ? 'bg-red-100 text-red-600'
                               : 'bg-emerald-100 text-emerald-700'
@@ -1266,18 +1376,18 @@ const Dashboard = () => {
                             <ArrowDownLeft className="w-3 h-3" />
                           )}
                         </div>
-                        <div>
-                          <div className="font-bold text-slate-900">
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-bold text-slate-900">
                             {tx.customer?.name || 'Customer'}
                           </div>
-                          <div className="text-xs text-slate-500">
+                          <div className="mt-0.5 truncate text-xs text-slate-600">
                             {tx.notes || (isDebit ? 'Credit issued' : 'Payment received')}
                           </div>
                         </div>
                       </div>
-                      <div className="text-right">
+                      <div className="shrink-0 text-right">
                         <div
-                          className={`ui-number font-extrabold ${
+                          className={`ui-number text-sm font-extrabold ${
                             isDebit ? 'text-red-600' : 'text-emerald-700'
                           }`}
                         >

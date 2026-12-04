@@ -313,30 +313,63 @@
     align-items: flex-start;
     gap: var(--space-3);
     border: 1px solid;
-    border-radius: var(--radius-control);
-    padding: var(--space-4);
+    border-left-width: 4px;
+    border-radius: 1rem;
+    padding: 0.875rem;
     font-size: var(--font-size-body);
     box-shadow: var(--shadow-floating);
+    backdrop-filter: blur(12px);
+    animation: ui-toast-enter 180ms ease-out both;
   }
 
   .ui-toast-success {
     border-color: var(--color-success-border);
-    background: var(--color-success-soft);
+    border-left-color: var(--color-success);
+    background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%);
     color: var(--color-success);
   }
 
   .ui-toast-danger {
     border-color: var(--color-danger-border);
-    background: var(--color-danger-soft);
+    border-left-color: var(--color-danger);
+    background: linear-gradient(135deg, #fef2f2 0%, #ffffff 100%);
     color: var(--color-danger);
   }
 
-  .ui-toast-icon-success {
+  .ui-toast-icon-wrap {
+    display: inline-flex;
+    width: 2.5rem;
+    height: 2.5rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.75rem;
+  }
+
+  .ui-toast-icon-wrap-success {
+    background: #dcfce7;
     color: var(--color-success);
   }
 
-  .ui-toast-icon-danger {
+  .ui-toast-icon-wrap-danger {
+    background: #fee2e2;
     color: var(--color-danger);
+  }
+
+  .ui-toast-title {
+    font-size: 0.75rem;
+    font-weight: 800;
+    line-height: 1rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .ui-toast-message {
+    margin-top: 0.2rem;
+    color: #334155;
+    font-size: 0.875rem;
+    line-height: 1.35rem;
+    overflow-wrap: anywhere;
   }
 
   .ui-toast-dismiss {
@@ -346,18 +379,37 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    border-radius: 0.25rem;
-    opacity: 0.75;
-    transition: opacity var(--motion-fast);
+    border-radius: 0.625rem;
+    color: #64748b;
+    transition: background-color var(--motion-fast), color var(--motion-fast);
   }
 
   .ui-toast-dismiss:hover {
-    opacity: 1;
+    background: #f1f5f9;
+    color: #0f172a;
   }
 
   .ui-toast-dismiss:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: 2px;
+  }
+
+  @keyframes ui-toast-enter {
+    from {
+      opacity: 0;
+      transform: translateY(-0.5rem) scale(0.98);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-toast {
+    animation: none;
   }
 }
 

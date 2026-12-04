@@ -171,8 +171,11 @@ const Navbar = () => {
           <nav
             id="mobile-navigation"
             aria-label="Main navigation"
-            className="min-[720px]:hidden border-t border-slate-100 py-2"
+            className="min-[720px]:hidden border-t border-slate-100 bg-white py-3"
           >
+            <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+              Menu
+            </p>
             {navLinks.map((link) => {
               const Icon = link.icon;
               const isActive = location.pathname === link.path;
@@ -181,13 +184,20 @@ const Navbar = () => {
                   key={link.path}
                   to={link.path}
                   onClick={() => setIsMobileMenuOpen(false)}
-                  className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`group flex min-h-12 items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 ${
                     isActive
-                      ? 'bg-emerald-50 text-emerald-700 font-bold'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      ? 'border-emerald-100 bg-emerald-50 text-emerald-800 font-bold shadow-sm'
+                      : 'border-transparent font-medium text-slate-600 hover:border-slate-100 hover:bg-slate-50 hover:text-slate-900'
                   }`}
                 >
-                  <Icon className={`h-4 w-4 ${isActive ? 'text-emerald-600' : 'text-slate-400'}`} />
+                  <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${
+                    isActive
+                      ? 'bg-white text-emerald-700 shadow-sm'
+                      : 'bg-slate-50 text-slate-400 group-hover:bg-white group-hover:text-emerald-600'
+                  }`}>
+                    <Icon aria-hidden="true" className="h-4 w-4" />
+                  </span>
                   <span>{link.name}</span>
                 </Link>
               );

@@ -27,6 +27,43 @@ import {
   Phone,
 } from 'lucide-react';
 
+const EditableQuantity = ({ name, quantity, onCommit }) => {
+  const [draft, setDraft] = useState(String(quantity));
+
+  useEffect(() => {
+    setDraft(String(quantity));
+  }, [quantity]);
+
+  const commitDraft = () => {
+    const parsedQty = Number(draft);
+    if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
+      setDraft(String(quantity));
+      return;
+    }
+
+    onCommit(Number(parsedQty.toFixed(2)));
+  };
+
+  return (
+    <input
+      type="number"
+      min="0.1"
+      step="0.01"
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commitDraft}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+      }}
+      aria-label={`${name} quantity`}
+      className="ui-number h-11 w-16 rounded-lg border border-slate-200 text-center text-sm font-bold text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+    />
+  );
+};
+
 const UPI_ID_PATTERN = /^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+$/;
 const BILL_HISTORY_PAGE_SIZE = 10;
 const focusNextBillingField = (event) => {
@@ -350,6 +387,20 @@ const Billing = () => {
     );
   };
 
+  const handleSetQty = (index, value) => {
+    const parsedQty = Number(value);
+    if (!Number.isFinite(parsedQty) || parsedQty <= 0) return;
+
+    const newQty = Number(parsedQty.toFixed(2));
+    setCart((prev) =>
+      prev.map((item, i) =>
+        i === index
+          ? { ...item, quantity: newQty, total: Number((newQty * item.unitPrice).toFixed(2)) }
+          : item
+      )
+    );
+  };
+
   const handleRemoveItem = (index) => {
     setCart((prev) => prev.filter((_, i) => i !== index));
   };
@@ -575,15 +626,19 @@ const Billing = () => {
   return (
     <PageContainer className="pb-36 pt-8 lg:pb-8">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-        <div>
-          <h1 className="ui-page-title flex items-center gap-2.5 tracking-tight sm:text-3xl">
-            <Receipt className="w-7 h-7 text-emerald-600" />
-            POS Billing Counter
-          </h1>
-          <p className="mt-1 text-base text-slate-500">
-            Generate quick bills using cash, UPI, or customer credit.
-          </p>
+      <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div className="flex items-center gap-3">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100/70 text-emerald-700 ring-1 ring-emerald-200">
+            <Receipt aria-hidden="true" className="h-6 w-6" />
+          </span>
+          <div>
+            <h1 className="ui-page-title tracking-tight sm:text-3xl">
+              POS Billing Counter
+            </h1>
+            <p className="mt-1 text-sm text-slate-500">
+              Create a bill, choose a payment method, and check out.
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -596,7 +651,7 @@ const Billing = () => {
               setSelectedHistoryBill(null);
               setIsBillHistoryOpen(true);
             }}
-            className="text-sm"
+            className="rounded-lg text-sm"
           >
             <Receipt className="w-4 h-4 text-emerald-600" />
             Bill History
@@ -605,19 +660,19 @@ const Billing = () => {
             type="button"
             variant="secondary"
             onClick={() => setIsAddCustomerOpen(true)}
-            className="border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-300 hover:bg-emerald-100 text-sm"
+            className="rounded-lg border-emerald-200 bg-emerald-50 text-sm text-emerald-800 hover:border-emerald-300 hover:bg-emerald-100"
           >
             <UserPlus className="w-4 h-4 text-emerald-600" />
-            + New Customer
+            New Customer
           </Button>
           <Button
             type="button"
             variant="secondary"
             onClick={() => setIsCustomItemOpen(true)}
-            className="bg-slate-100 text-slate-700 hover:bg-slate-200 text-sm"
+            className="rounded-lg bg-slate-100 text-sm text-slate-700 hover:bg-slate-200"
           >
             <Plus className="w-4 h-4" />
-            + Custom Loose Item
+            Custom Loose Item
           </Button>
         </div>
       </div>
@@ -708,20 +763,26 @@ const Billing = () => {
       {/* Main POS Layout */}
       <div className="grid grid-cols-1 gap-6 pb-4 lg:grid-cols-12 lg:pb-0">
         {/* Left 7 Columns: Product Selection Catalog */}
-        <div className="lg:col-span-7 space-y-4">
+        <div className="space-y-4 lg:col-span-7">
           {/* Customer Selection Card */}
           <Card className="p-4">
-            <div className="flex items-center justify-between mb-2">
-              <span className="ui-field-label block">
-                Customer Details
-              </span>
+            <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+                  <User aria-hidden="true" className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-sm font-bold text-slate-900">Customer Details</h2>
+                  <p className="mt-0.5 text-xs text-slate-500">Choose a saved customer or enter walk-in details.</p>
+                </div>
+              </div>
               <Button
                 type="button"
-                variant="ghost"
+                variant="secondary"
                 onClick={() => setIsAddCustomerOpen(true)}
-                className="text-sm"
+                className="shrink-0 rounded-lg border-blue-100 bg-blue-50 px-3 text-sm text-blue-800 hover:border-blue-200 hover:bg-blue-100"
               >
-                <Plus className="w-4 h-4" /> Quick Add
+                <Plus aria-hidden="true" className="h-4 w-4" /> Quick Add
               </Button>
             </div>
 
@@ -750,11 +811,10 @@ const Billing = () => {
 
               {selectedCustomer ? (
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
-                  <div>
+                  <div className="min-w-0">
                     <div className="font-bold text-base">{selectedCustomer.name}</div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-600">
                       <span>Phone: {selectedCustomer.phone}</span>
-                      <span>•</span>
                       <span className="font-bold">
                         Current Credit Balance: ₹{selectedCustomer.balance.toFixed(2)}
                       </span>
@@ -830,7 +890,14 @@ const Billing = () => {
               />
             </div>
 
-            <div className="max-h-[380px] divide-y divide-slate-100 overflow-y-auto">
+            <div className="mb-2 flex items-center justify-between px-1">
+              <span className="text-sm font-bold text-slate-700">Products</span>
+              <span className="text-xs font-medium text-slate-400">
+                {filteredProducts.length} {filteredProducts.length === 1 ? 'product' : 'products'}
+              </span>
+            </div>
+
+            <div className="max-h-[380px] space-y-2 overflow-y-auto pr-1">
               {filteredProducts.length === 0 ? (
                 <div className="ui-empty-state">
                   <div className="ui-empty-state-icon">
@@ -847,39 +914,41 @@ const Billing = () => {
                     <div
                       key={p._id}
                       onClick={() => handleAddToCart(p)}
-                      className="flex min-h-16 cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-3 transition hover:bg-emerald-50/60"
+                      className="group flex min-h-20 cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-3 transition hover:border-emerald-300 hover:bg-emerald-50/40 hover:shadow-sm"
                     >
                       <div className="min-w-0">
-                        <div className="truncate text-base font-bold text-slate-900">{p.name}</div>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-500">
-                          <span className="ui-number font-semibold text-emerald-700">
+                        <div className="truncate text-sm font-bold text-slate-900 group-hover:text-emerald-900">
+                          {p.name}
+                        </div>
+                        <div className="ui-number mt-1 flex flex-wrap items-center gap-2 text-xs">
+                          <span className="font-bold text-emerald-700">
                             ₹{Number(p.sellingPrice).toFixed(2)} / {p.unit}
                           </span>
-                          <span>•</span>
                           <span
                             className={
                               p.stock <= p.lowStockThreshold
-                                ? 'text-amber-600 font-bold'
-                                : 'text-slate-500'
+                                ? 'rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-700'
+                                : 'rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600'
                             }
                           >
-                            Stock: {p.stock} {p.unit}
+                            Stock {p.stock} {p.unit}
                           </span>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex shrink-0 items-center gap-2">
                         {inCartItem && (
-                          <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
-                            {inCartItem.quantity} in cart
+                          <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs font-bold text-emerald-800">
+                            In bill · {inCartItem.quantity}
                           </span>
                         )}
                         <Button
                           type="button"
                           variant="primary"
-                          className="shrink-0 text-sm"
+                          className="min-h-11 shrink-0 gap-1.5 px-3 text-sm"
                         >
-                          + Add
+                          <Plus aria-hidden="true" className="h-4 w-4" />
+                          Add
                         </Button>
                       </div>
                     </div>
@@ -895,76 +964,97 @@ const Billing = () => {
           <Card className="flex h-full flex-col p-5">
             <h2 className="ui-section-title flex items-center justify-between border-b border-slate-100 pb-3">
               <span className="flex items-center gap-2">
-                <ShoppingBag className="w-5 h-5 text-emerald-600" /> Current Bill
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50">
+                  <ShoppingBag aria-hidden="true" className="h-5 w-5 text-emerald-700" />
+                </span>
+                Current Bill
               </span>
-              <span className="text-sm font-normal text-slate-500">
-                {cart.length} item(s)
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">
+                {cart.length} {cart.length === 1 ? 'item' : 'items'}
               </span>
             </h2>
 
             {/* Cart Items List */}
-            <div className="my-3 max-h-[300px] flex-1 divide-y divide-slate-100 overflow-y-auto">
+            <div className="my-3 max-h-[300px] flex-1 space-y-2 overflow-y-auto pr-1">
               {cart.length === 0 ? (
-                <div className="ui-empty-state py-8">
-                  <div className="ui-empty-state-icon">
-                    <ShoppingBag aria-hidden="true" className="h-6 w-6" />
+                <div className="flex min-h-44 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-6 text-center">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-emerald-700 shadow-sm ring-1 ring-slate-200">
+                    <ShoppingBag aria-hidden="true" className="h-5 w-5" />
                   </div>
-                  <p className="text-base text-slate-600">
-                    Your cart is empty. Click any product on the left to add.
+                  <p className="mt-3 text-sm font-bold text-slate-800">
+                    No items in this bill yet
+                  </p>
+                  <p className="mt-1 max-w-xs text-xs leading-relaxed text-slate-500">
+                    Choose a product from the catalog to begin. You can adjust quantities before checkout.
                   </p>
                 </div>
               ) : (
                 cart.map((item, idx) => (
-                  <div key={idx} className="flex items-center justify-between gap-2 py-3">
-                    <div className="flex-1 min-w-0">
-                      <div className="truncate text-sm font-bold text-slate-900">
-                        {item.name}
+                  <div key={idx} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition hover:border-emerald-200">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-bold text-slate-900">
+                          {item.name}
+                        </div>
+                        <div className="ui-number mt-0.5 text-xs text-slate-500">
+                          ₹{item.unitPrice.toFixed(2)} × {item.quantity}
+                        </div>
                       </div>
-                      <div className="ui-number text-xs text-slate-500">
-                        ₹{item.unitPrice.toFixed(2)} × {item.quantity} {item.unit}
-                      </div>
-                    </div>
-
-                    {/* Qty Controls */}
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        onClick={() => handleUpdateQty(idx, -1)}
-                        aria-label={`Decrease ${item.name} quantity`}
-                        className="h-11 min-h-[44px] w-11 p-0"
-                      >
-                        <Minus className="h-4 w-4" />
-                      </Button>
-                      <span className="ui-number w-8 text-center text-sm font-bold text-slate-900">
-                        {item.quantity}
-                      </span>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        onClick={() => handleUpdateQty(idx, 1)}
-                        aria-label={`Increase ${item.name} quantity`}
-                        className="h-11 min-h-[44px] w-11 p-0"
-                      >
-                        <Plus className="h-4 w-4" />
-                      </Button>
-                    </div>
-
-                    <div className="ui-number w-20 shrink-0 text-right">
-                      <div className="text-sm font-extrabold text-slate-900">
+                      <div className="ui-number shrink-0 text-right text-sm font-extrabold text-slate-900">
                         ₹{item.total.toFixed(2)}
                       </div>
                     </div>
 
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      onClick={() => handleRemoveItem(idx)}
-                      aria-label={`Remove ${item.name} from bill`}
-                      className="min-h-[44px] min-w-[44px] shrink-0 p-0 text-slate-400 hover:text-red-600"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() => handleUpdateQty(idx, -1)}
+                          aria-label={`Decrease ${item.name} quantity`}
+                          className="h-11 min-h-[44px] w-11 p-0"
+                        >
+                          <Minus className="h-4 w-4" />
+                        </Button>
+                        <EditableQuantity
+                          name={item.name}
+                          quantity={item.quantity}
+                          onCommit={(newQty) => handleSetQty(idx, newQty)}
+                        />
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() => handleUpdateQty(idx, 1)}
+                          aria-label={`Increase ${item.name} quantity`}
+                          className="h-11 min-h-[44px] w-11 p-0"
+                        >
+                          <Plus className="h-4 w-4" />
+                        </Button>
+                      </div>
+
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => handleRemoveItem(idx)}
+                        aria-label={`Remove ${item.name} from bill`}
+                        className="min-h-[44px] min-w-[44px] shrink-0 p-0 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                    {item.productId && item.quantity > item.stock && (
+                      <div
+                        role="status"
+                        className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-xs font-medium text-amber-800"
+                      >
+                        <AlertCircle aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span>
+                          Out of stock — exceeds available stock by{' '}
+                          {(item.quantity - item.stock).toLocaleString('en-IN', { maximumFractionDigits: 2 })}{' '}
+                          {item.unit} ({item.stock} available).
+                        </span>
+                      </div>
+                    )}
                   </div>
                 ))
               )}
@@ -972,9 +1062,9 @@ const Billing = () => {
 
             {/* Bill Summary Calculations */}
             <div className="space-y-2 border-t border-slate-100 pt-3 text-sm">
-              <div className="flex justify-between text-slate-600">
+              <div className="flex justify-between font-bold text-slate-900">
                 <span>Subtotal:</span>
-                <span className="ui-number font-semibold text-slate-900">₹{subtotal.toFixed(2)}</span>
+                <span className="ui-number font-bold">₹{subtotal.toFixed(2)}</span>
               </div>
 
               <div className="flex items-center justify-between text-slate-600">
@@ -1032,7 +1122,7 @@ const Billing = () => {
                 </div>
               )}
 
-              <div className="flex items-center justify-between border-t border-slate-200 pt-3 text-base font-extrabold text-slate-900">
+              <div className="flex items-center justify-between rounded-xl border border-emerald-100 bg-emerald-50/70 px-3 py-3 text-base font-extrabold text-slate-900">
                 <span>Grand Total:</span>
                 <span className="ui-number text-2xl font-black text-emerald-700 sm:text-3xl">
                   ₹{grandTotal.toFixed(2)}
@@ -1042,9 +1132,10 @@ const Billing = () => {
 
             {/* Payment Method Selector */}
             <div className="mt-4 border-t border-slate-100 pt-3">
-              <label className="ui-field-label mb-2 block">
-                Payment Method
-              </label>
+              <div className="mb-2">
+                <p className="ui-field-label">Payment Method</p>
+                <p className="mt-0.5 text-xs text-slate-500">Choose how the customer pays.</p>
+              </div>
 
               <div className="grid grid-cols-3 gap-2">
                 <button
@@ -1054,14 +1145,19 @@ const Billing = () => {
                     setPaymentMethod('CASH');
                     setErrorMsg('');
                   }}
-                  className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border p-2 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 ${
+                  className={`flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl border p-2 text-xs font-bold shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 sm:text-sm ${
                     paymentMethod === 'CASH'
                       ? 'border-emerald-600 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-500'
-                      : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-200 hover:bg-emerald-50/40'
                   }`}
                 >
-                  <IndianRupee className="h-5 w-5" />
-                  Cash
+                  <span className={`flex h-8 w-8 items-center justify-center rounded-full ${
+                    paymentMethod === 'CASH' ? 'bg-white text-emerald-700' : 'bg-slate-100 text-slate-500'
+                  }`}>
+                    <IndianRupee aria-hidden="true" className="h-4 w-4" />
+                  </span>
+                  <span>Cash</span>
+                  <span className="text-[10px] font-medium opacity-70">In person</span>
                 </button>
 
                 <button
@@ -1071,14 +1167,19 @@ const Billing = () => {
                     setPaymentMethod('UPI');
                     setErrorMsg('');
                   }}
-                  className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border p-2 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 ${
+                  className={`flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl border p-2 text-xs font-bold shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 sm:text-sm ${
                     paymentMethod === 'UPI'
                       ? 'border-emerald-600 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-500'
-                      : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-200 hover:bg-emerald-50/40'
                   }`}
                 >
-                  <QrCode className="h-5 w-5" />
-                  UPI / QR
+                  <span className={`flex h-8 w-8 items-center justify-center rounded-full ${
+                    paymentMethod === 'UPI' ? 'bg-white text-emerald-700' : 'bg-slate-100 text-slate-500'
+                  }`}>
+                    <QrCode aria-hidden="true" className="h-4 w-4" />
+                  </span>
+                  <span>UPI / QR</span>
+                  <span className="text-[10px] font-medium opacity-70">Scan & pay</span>
                 </button>
 
                 <button
@@ -1088,14 +1189,19 @@ const Billing = () => {
                     setPaymentMethod('UDHAAR');
                     setErrorMsg('');
                   }}
-                  className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border p-2 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 ${
+                  className={`flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl border p-2 text-xs font-bold shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 sm:text-sm ${
                     paymentMethod === 'UDHAAR'
                       ? 'border-amber-600 bg-amber-50 text-amber-900 ring-2 ring-amber-500'
-                      : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-amber-200 hover:bg-amber-50/40'
                   }`}
                 >
-                  <BookOpen className="h-5 w-5 text-amber-600" />
-                  Customer Credit
+                  <span className={`flex h-8 w-8 items-center justify-center rounded-full ${
+                    paymentMethod === 'UDHAAR' ? 'bg-white text-amber-700' : 'bg-slate-100 text-slate-500'
+                  }`}>
+                    <BookOpen aria-hidden="true" className="h-4 w-4" />
+                  </span>
+                  <span className="text-center">Customer Credit</span>
+                  <span className="text-[10px] font-medium opacity-70">Add to ledger</span>
                 </button>
               </div>
 
@@ -1172,15 +1278,15 @@ const Billing = () => {
             </div>
 
             {/* Complete Bill Button */}
-            <div className="fixed inset-x-0 bottom-0 z-40 mt-5 border-t border-slate-200 bg-white/95 p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shadow-[0_-8px_24px_rgba(15,23,42,0.12)] backdrop-blur lg:static lg:inset-auto lg:z-auto lg:mt-5 lg:border-0 lg:bg-transparent lg:p-0 lg:pb-0 lg:shadow-none">
+            <div className="fixed inset-x-0 bottom-0 z-40 mt-5 flex flex-col gap-2 rounded-t-2xl border-t border-slate-200 bg-white/95 p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shadow-[0_-8px_24px_rgba(15,23,42,0.12)] backdrop-blur lg:static lg:inset-auto lg:z-auto lg:mt-5 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:pb-0 lg:shadow-none lg:backdrop-blur-none">
               <Button
                 type="button"
                 variant="secondary"
                 onClick={handleHoldBill}
                 disabled={isSubmitting || cart.length === 0 || !heldBillsReady}
-                className="mb-2 w-full border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-600 disabled:opacity-100 disabled:shadow-none"
+                className="min-h-11 w-full rounded-xl border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-600 disabled:opacity-100 disabled:shadow-none"
               >
-                <Pause className="h-4 w-4" />
+                <Pause aria-hidden="true" className="h-4 w-4" />
                 Hold Bill
               </Button>
               <Button
@@ -1188,13 +1294,13 @@ const Billing = () => {
                 variant="primary"
                 onClick={handleCheckout}
                 disabled={isSubmitting || cart.length === 0}
-                className="w-full text-base shadow-sm disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-600 disabled:opacity-100 disabled:shadow-none"
+                className="min-h-12 w-full rounded-xl text-base shadow-sm disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-600 disabled:opacity-100 disabled:shadow-none"
               >
                 {isSubmitting ? (
                   'Saving Bill...'
                 ) : (
                   <>
-                    <Printer className="w-4 h-4" />
+                    <Printer aria-hidden="true" className="w-4 h-4" />
                     Complete Bill (₹{grandTotal.toFixed(2)})
                   </>
                 )}

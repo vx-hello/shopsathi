@@ -26,6 +26,22 @@ import {
 const EXPIRY_ALERT_WINDOW_DAYS = 30;
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 
+const focusNextProductField = (event) => {
+  if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+
+  const nextFieldId = event.currentTarget.dataset.enterNext;
+  const nextField = nextFieldId ? document.getElementById(nextFieldId) : null;
+  if (!nextField || nextField.disabled) return;
+
+  if (event.currentTarget.tagName === 'SELECT') {
+    window.setTimeout(() => nextField.focus(), 0);
+    return;
+  }
+
+  event.preventDefault();
+  nextField.focus();
+};
+
 const getDaysUntilExpiry = (expiryDate) => {
   if (!expiryDate) return null;
 
@@ -212,6 +228,7 @@ const Inventory = () => {
   const visibleCategories = [...currentStoreCategories, ...customStoreCategories];
 
   const [products, setProducts] = useState([]);
+  const [stockAdjustmentAmounts, setStockAdjustmentAmounts] = useState({});
   const [loading, setLoading] = useState(true);
   const [selectedShopType, setSelectedShopType] = useState('');
   const [customShopType, setCustomShopType] = useState('');
@@ -587,6 +604,30 @@ const Inventory = () => {
 
   const handleFormSubmit = async (e) => {
     e.preventDefault();
+    const form = e.currentTarget;
+    if (!form.checkValidity()) {
+      const invalidField = form.querySelector(':invalid');
+      if (invalidField) {
+        const label = invalidField.dataset.validationLabel || 'Field';
+        const validity = invalidField.validity;
+        const message = validity.valueMissing
+          ? `${label} is required.`
+          : validity.badInput
+            ? `Enter a valid ${label.toLowerCase()}.`
+            : validity.rangeUnderflow
+              ? `${label} must be at least ${invalidField.min}.`
+              : validity.rangeOverflow
+                ? `${label} cannot be more than ${invalidField.max}.`
+                : validity.stepMismatch
+                  ? `Enter a valid value for ${label.toLowerCase()}.`
+                  : `Check the ${label.toLowerCase()} value.`;
+
+        setFeedback({ type: 'error', message });
+        invalidField.focus();
+      }
+      return;
+    }
+
     try {
       if (editingProduct) {
         await api.put(`/products/${editingProduct._id}`, formData);
@@ -600,7 +641,11 @@ const Inventory = () => {
     } catch (err) {
       setFeedback({
         type: 'error',
-        message: err.response?.data?.message || 'Error saving product. Please check inputs.',
+        message:
+          err.response?.data?.message ||
+          (err.request
+            ? 'Cannot reach the ShopSathi server. Check your connection and try saving again.'
+            : 'Could not save the product. Please check the entered values and try again.'),
       });
     }
   };
@@ -659,24 +704,40 @@ const Inventory = () => {
     );
   };
   const renderStockControls = (product) => (
-    <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 p-0.5">
+    <div className="inline-flex items-center gap-1.5">
       <Button
         type="button"
         variant="secondary"
-        onClick={() => handleQuickStock(product, -1)}
-        aria-label={`Decrease ${product.name} stock by 1`}
-        title="Decrease 1"
-        className="h-11 min-h-[44px] w-11 p-0 text-base"
+        onClick={() => handleQuickStock(product, -Number(stockAdjustmentAmounts[product._id] ?? 1))}
+        aria-label={`Decrease ${product.name} stock by ${stockAdjustmentAmounts[product._id] ?? 1}`}
+        title={`Decrease by ${stockAdjustmentAmounts[product._id] ?? 1}`}
+        disabled={!Number.isFinite(Number(stockAdjustmentAmounts[product._id] ?? 1)) || Number(stockAdjustmentAmounts[product._id] ?? 1) <= 0}
+        className="h-11 min-h-[44px] w-11 rounded-xl border border-slate-200 bg-white p-0 text-base"
       >
         -
       </Button>
+      <input
+        type="number"
+        min="0.01"
+        step="any"
+        value={stockAdjustmentAmounts[product._id] ?? '1'}
+        onChange={(event) =>
+          setStockAdjustmentAmounts((prev) => ({
+            ...prev,
+            [product._id]: event.target.value,
+          }))
+        }
+        aria-label={`${product.name} stock adjustment amount`}
+        className="ui-number h-11 w-20 rounded-xl border border-slate-200 bg-white px-2 text-center text-sm font-bold text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+      />
       <Button
         type="button"
         variant="secondary"
-        onClick={() => handleQuickStock(product, 1)}
-        aria-label={`Increase ${product.name} stock by 1`}
-        title="Add 1"
-        className="h-11 min-h-[44px] w-11 p-0 text-base"
+        onClick={() => handleQuickStock(product, Number(stockAdjustmentAmounts[product._id] ?? 1))}
+        aria-label={`Increase ${product.name} stock by ${stockAdjustmentAmounts[product._id] ?? 1}`}
+        title={`Increase by ${stockAdjustmentAmounts[product._id] ?? 1}`}
+        disabled={!Number.isFinite(Number(stockAdjustmentAmounts[product._id] ?? 1)) || Number(stockAdjustmentAmounts[product._id] ?? 1) <= 0}
+        className="h-11 min-h-[44px] w-11 rounded-xl border border-slate-200 bg-white p-0 text-base"
       >
         +
       </Button>
@@ -1000,14 +1061,30 @@ const Inventory = () => {
             ))}
           </div>
         ) : products.length === 0 ? (
-          <div className="ui-empty-state">
-            <div className="ui-empty-state-icon">
-              <Package aria-hidden="true" className="h-6 w-6" />
+          <div className="px-5 py-10 sm:px-8 sm:py-14">
+            <div className="mx-auto flex max-w-lg flex-col items-center rounded-2xl border border-dashed border-emerald-200 bg-gradient-to-b from-emerald-50/70 to-white px-6 py-8 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-emerald-700 shadow-sm ring-1 ring-emerald-100">
+                <Package aria-hidden="true" className="h-6 w-6" />
+              </div>
+              <span className="mt-4 rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-800">
+                Inventory setup
+              </span>
+              <h3 className="mt-3 text-lg font-extrabold text-slate-900">
+                Your inventory is ready to build
+              </h3>
+              <p className="mt-1 max-w-sm text-sm leading-relaxed text-slate-600">
+                Add your first product to start tracking selling prices, stock levels, and reorder alerts.
+              </p>
+              <Button
+                type="button"
+                variant="primary"
+                onClick={handleOpenAddModal}
+                className="mt-5 min-h-11 rounded-xl px-5"
+              >
+                <Plus aria-hidden="true" className="h-4 w-4" />
+                Add your first product
+              </Button>
             </div>
-            <h3 className="text-lg font-bold text-slate-800">No products found</h3>
-            <p className="max-w-sm text-base text-slate-600">
-              Start building your store inventory by clicking "+ Add New Product" above.
-            </p>
           </div>
         ) : visibleProducts.length === 0 ? (
           <div className="ui-empty-state">
@@ -1025,7 +1102,11 @@ const Inventory = () => {
               {visibleProducts.map((p) => {
                 const isLow = p.stock <= p.lowStockThreshold;
                 return (
-                  <Card as="article" key={p._id} className="p-4">
+                  <Card
+                    as="article"
+                    key={p._id}
+                    className="border-slate-200 p-4 shadow-sm transition hover:border-blue-200 hover:shadow-md"
+                  >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <h3 className="break-words text-base font-bold text-slate-900">{p.name}</h3>
@@ -1039,28 +1120,34 @@ const Inventory = () => {
                       {renderProductActions(p)}
                     </div>
 
-                    <div className="mt-3">
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
                       <Badge variant="neutral">{p.category}</Badge>
                     </div>
 
-                    <dl className="mt-4 grid grid-cols-2 gap-3">
+                    <dl className="mt-4 grid grid-cols-2 gap-2">
                       {isOwner && (
-                        <div>
-                          <dt className="ui-caption">Purchase price</dt>
-                          <dd className="ui-number mt-0.5 text-sm font-semibold text-slate-700">
+                      <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+                        <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                          Purchase price
+                        </dt>
+                        <dd className="ui-number mt-1 text-sm font-semibold text-slate-700">
                             ₹{p.purchasePrice !== undefined ? Number(p.purchasePrice).toFixed(2) : '0.00'}
                           </dd>
                         </div>
                       )}
-                      <div>
-                        <dt className="ui-caption">MRP (Selling)</dt>
-                        <dd className="ui-number mt-0.5 text-sm font-bold text-emerald-700">
+                      <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-3">
+                      <dt className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+                        MRP (Selling)
+                      </dt>
+                      <dd className="ui-number mt-1 text-sm font-extrabold text-emerald-800">
                           ₹{Number(p.sellingPrice).toFixed(2)}
                         </dd>
                       </div>
-                      <div>
-                        <dt className="ui-caption">Stock in hand</dt>
-                        <dd className="mt-1 flex items-center gap-1.5">
+                      <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+                      <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                        Stock in hand
+                      </dt>
+                      <dd className="mt-1.5 flex items-center gap-1.5">
                           <Badge variant={isLow ? 'danger' : 'success'}>
                             {p.stock} {p.unit}
                           </Badge>
@@ -1074,8 +1161,8 @@ const Inventory = () => {
                       </div>
                     </dl>
 
-                    <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
-                      <span className="text-sm text-slate-600">Adjust stock</span>
+                    <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                      <span className="text-xs font-semibold text-slate-600">Adjust stock</span>
                       {renderStockControls(p)}
                     </div>
                   </Card>
@@ -1387,10 +1474,20 @@ const Inventory = () => {
             aria-labelledby="product-form-title"
             className="max-h-[90vh] w-full max-w-lg overflow-y-auto p-0"
           >
-            <div className="flex items-center justify-between p-5 border-b border-slate-100">
-              <h2 id="product-form-title" className="ui-section-title">
-                {editingProduct ? 'Edit Product' : 'Add New Product'}
-              </h2>
+            <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/70 p-5">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                  <Package aria-hidden="true" className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <h2 id="product-form-title" className="ui-section-title">
+                    {editingProduct ? 'Edit Product' : 'Add New Product'}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Add product details, pricing, and stock levels.
+                  </p>
+                </div>
+              </div>
               <Button
                 type="button"
                 variant="ghost"
@@ -1402,16 +1499,29 @@ const Inventory = () => {
               </Button>
             </div>
 
-            <form onSubmit={handleFormSubmit} className="p-5 space-y-4">
+            <form noValidate onSubmit={handleFormSubmit} className="space-y-5 p-5">
+              <section aria-labelledby="product-details-heading" className="space-y-3">
+                <div>
+                  <h3 id="product-details-heading" className="text-sm font-bold text-slate-800">
+                    Product details
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Name, category, and optional SKU.
+                  </p>
+                </div>
               <div>
                 <label className="ui-field-label mb-1.5 block">
                   Product Name *
                 </label>
                 <Input
+                  id="product-name"
+                  data-validation-label="Product name"
                   type="text"
                   required
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  data-enter-next="product-category"
+                  onKeyDown={focusNextProductField}
                   placeholder="e.g. Fortune Sunflower Oil (1L) / Tata Salt"
                 />
               </div>
@@ -1429,16 +1539,21 @@ const Inventory = () => {
                         onClick={handleOpenAddCategory}
                         aria-label="Add category"
                         title="Add category"
-                        className="min-h-[44px] min-w-[44px] p-0 text-emerald-700"
+                        className="min-h-[44px] gap-1 px-2 text-xs text-emerald-700"
                       >
-                        <Plus className="w-4 h-4" />
+                        <Plus aria-hidden="true" className="h-4 w-4" />
+                        Add
                       </Button>
                     )}
                   </div>
                   <select
+                    id="product-category"
+                    data-validation-label="Category"
                     required
                     value={formData.category}
                     onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                    data-enter-next="product-barcode"
+                    onKeyDown={focusNextProductField}
                     className="ui-input bg-white"
                   >
                     <option value="" disabled>
@@ -1457,14 +1572,27 @@ const Inventory = () => {
                     Barcode / SKU (Optional)
                   </label>
                   <Input
+                    id="product-barcode"
                     type="text"
                     value={formData.barcode}
                     onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
+                    data-enter-next={isOwner ? 'product-purchase-price' : 'product-selling-price'}
+                    onKeyDown={focusNextProductField}
                     placeholder="e.g. 890123456789"
                   />
                 </div>
               </div>
+              </section>
 
+              <section aria-labelledby="product-pricing-heading" className="space-y-3 border-t border-slate-100 pt-4">
+                <div>
+                  <h3 id="product-pricing-heading" className="text-sm font-bold text-slate-800">
+                    Pricing
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Enter purchase and selling prices in rupees.
+                  </p>
+                </div>
               <div className={isOwner ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'grid grid-cols-1 gap-3'}>
                 {isOwner && (
                   <div>
@@ -1472,12 +1600,16 @@ const Inventory = () => {
                       Purchase Price (Wholesale ₹) *
                     </label>
                     <Input
+                      id="product-purchase-price"
+                      data-validation-label="Purchase price"
                       type="number"
                       step="0.01"
                       min="0"
                       required={isOwner}
                       value={formData.purchasePrice}
                       onChange={(e) => setFormData({ ...formData, purchasePrice: e.target.value })}
+                      data-enter-next="product-selling-price"
+                      onKeyDown={focusNextProductField}
                       placeholder="0.00"
                     />
                   </div>
@@ -1488,12 +1620,16 @@ const Inventory = () => {
                     Selling Price (₹) *
                   </label>
                   <Input
+                    id="product-selling-price"
+                    data-validation-label="Selling price"
                     type="number"
                     step="0.01"
                     min="0"
                     required
                     value={formData.sellingPrice}
                     onChange={(e) => setFormData({ ...formData, sellingPrice: e.target.value })}
+                    data-enter-next="product-mrp"
+                    onKeyDown={focusNextProductField}
                     placeholder="0.00"
                   />
                 </div>
@@ -1505,11 +1641,15 @@ const Inventory = () => {
                     MRP (₹, Optional)
                   </label>
                   <Input
+                    id="product-mrp"
+                    data-validation-label="MRP"
                     type="number"
                     step="0.01"
                     min="0"
                     value={formData.mrp}
                     onChange={(e) => setFormData({ ...formData, mrp: e.target.value })}
+                    data-enter-next="product-supplier"
+                    onKeyDown={focusNextProductField}
                     placeholder="0.00"
                   />
                 </div>
@@ -1519,27 +1659,44 @@ const Inventory = () => {
                     Supplier (Optional)
                   </label>
                   <Input
+                    id="product-supplier"
                     type="text"
                     maxLength="120"
                     value={formData.supplier}
                     onChange={(e) => setFormData({ ...formData, supplier: e.target.value })}
+                    data-enter-next="product-gst-rate"
+                    onKeyDown={focusNextProductField}
                     placeholder="Supplier name"
                   />
                 </div>
               </div>
+              </section>
 
+              <section aria-labelledby="product-details-extra-heading" className="space-y-3 border-t border-slate-100 pt-4">
+                <div>
+                  <h3 id="product-details-extra-heading" className="text-sm font-bold text-slate-800">
+                    Product information
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Add tax and expiry information if applicable.
+                  </p>
+                </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="ui-field-label mb-1.5 block">
                     GST Rate (%)
                   </label>
                   <Input
+                    id="product-gst-rate"
+                    data-validation-label="GST rate"
                     type="number"
                     step="0.01"
                     min="0"
                     max="100"
                     value={formData.gstRate}
                     onChange={(e) => setFormData({ ...formData, gstRate: e.target.value })}
+                    data-enter-next="product-expiry-date"
+                    onKeyDown={focusNextProductField}
                     placeholder="0"
                   />
                 </div>
@@ -1549,25 +1706,43 @@ const Inventory = () => {
                     Expiry Date (Optional)
                   </label>
                   <Input
+                    id="product-expiry-date"
+                    data-validation-label="Expiry date"
                     type="date"
                     value={formData.expiryDate}
                     onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })}
+                    data-enter-next="product-initial-stock"
+                    onKeyDown={focusNextProductField}
                   />
                 </div>
               </div>
+              </section>
 
+              <section aria-labelledby="product-stock-heading" className="space-y-3 border-t border-slate-100 pt-4">
+                <div>
+                  <h3 id="product-stock-heading" className="text-sm font-bold text-slate-800">
+                    Stock & alerts
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Set the starting quantity and when to be notified.
+                  </p>
+                </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                   <label className="ui-field-label mb-1.5 block">
                     Initial Stock *
                   </label>
                   <Input
+                    id="product-initial-stock"
+                    data-validation-label="Initial stock"
                     type="number"
                     step="any"
                     min="0"
                     required
                     value={formData.stock}
                     onChange={(e) => setFormData({ ...formData, stock: e.target.value })}
+                    data-enter-next="product-stock-unit"
+                    onKeyDown={focusNextProductField}
                     placeholder="0"
                   />
                 </div>
@@ -1577,8 +1752,11 @@ const Inventory = () => {
                     Unit
                   </label>
                   <select
+                    id="product-stock-unit"
                     value={formData.unit}
                     onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
+                    data-enter-next="product-low-stock-alert"
+                    onKeyDown={focusNextProductField}
                     className="ui-input bg-white"
                   >
                     {UNITS.map((u) => (
@@ -1591,31 +1769,42 @@ const Inventory = () => {
 
                 <div>
                   <label className="ui-field-label mb-1.5 block">
-                    Low Stock Alert
+                    Low-stock alert
                   </label>
                   <Input
+                    id="product-low-stock-alert"
+                    data-validation-label="Low-stock alert"
                     type="number"
                     min="0"
                     value={formData.lowStockThreshold}
                     onChange={(e) =>
                       setFormData({ ...formData, lowStockThreshold: e.target.value })
                     }
+                    data-enter-next="product-save-button"
+                    onKeyDown={focusNextProductField}
                     placeholder="5"
                   />
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                    You’ll be alerted when stock reaches this amount.
+                  </p>
                 </div>
               </div>
+              </section>
 
-              <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-3">
+              <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end sm:gap-3">
                 <Button
                   type="button"
                   variant="secondary"
                   onClick={() => setIsModalOpen(false)}
+                  className="w-full sm:w-auto"
                 >
                   Cancel
                 </Button>
                 <Button
+                  id="product-save-button"
                   type="submit"
                   variant="primary"
+                  className="w-full sm:w-auto"
                 >
                   {editingProduct ? 'Save Changes' : 'Add to Inventory'}
                 </Button>
