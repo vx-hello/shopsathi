@@ -214,7 +214,6 @@ const Register = () => {
                     required={formData.role === 'owner'}
                     value={formData.shopName}
                     onChange={handleChange}
-                    placeholder="e.g. Gupta General Store / Sharma Grocery"
                     className="pl-10 pr-3"
                   />
                 </div>
@@ -237,7 +236,6 @@ const Register = () => {
                     required
                     value={formData.name}
                     onChange={handleChange}
-                    placeholder="e.g. Ramesh Kumar"
                     className="pl-10 pr-3"
                   />
                 </div>
@@ -257,7 +255,6 @@ const Register = () => {
                     required
                     value={formData.phone}
                     onChange={handleChange}
-                    placeholder="e.g. 9876543210"
                     aria-invalid={Boolean(phoneError)}
                     className="pl-10 pr-3"
                   />
@@ -283,7 +280,6 @@ const Register = () => {
                   required
                   value={formData.email}
                   onChange={handleChange}
-                  placeholder="ramesh@example.com"
                   className="pl-10 pr-3"
                 />
               </div>
@@ -355,7 +351,6 @@ const Register = () => {
                   type="text"
                   value={formData.shopAddress}
                   onChange={handleChange}
-                  placeholder="Market road, Ward No. 4, City, State"
                   className="pl-10 pr-3"
                 />
               </div>

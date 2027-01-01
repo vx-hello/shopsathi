@@ -588,7 +588,9 @@ const Billing = () => {
     window.print();
   };
 
-  const handleShareWhatsApp = async () => {
+  const handleShareWhatsApp = async (billToShare = createdBill, printOnly = false) => {
+    if (!billToShare) return;
+
     try {
       const pdf = new jsPDF({
         orientation: 'portrait',
@@ -636,12 +638,12 @@ const Billing = () => {
       pdf.text('TAX INVOICE', margin, y);
       pdf.setFont('helvetica', 'normal');
       pdf.setFontSize(9);
-      pdf.text(`Invoice: ${createdBill.invoiceNumber}`, pageWidth - margin, y, {
+      pdf.text(`Invoice: ${billToShare.invoiceNumber}`, pageWidth - margin, y, {
         align: 'right',
       });
       y += 6;
       pdf.text(
-        `Date: ${new Date(createdBill.createdAt).toLocaleDateString('en-IN')}`,
+        `Date: ${new Date(billToShare.createdAt).toLocaleDateString('en-IN')}`,
         pageWidth - margin,
         y,
         { align: 'right' }
@@ -651,10 +653,10 @@ const Billing = () => {
       pdf.setFont('helvetica', 'bold');
       pdf.text('Bill To:', margin, y);
       pdf.setFont('helvetica', 'normal');
-      pdf.text(createdBill.customerName || 'Walk-in Customer', margin + 18, y);
+      pdf.text(billToShare.customerName || 'Walk-in Customer', margin + 18, y);
       y += 5;
-      if (createdBill.customerPhone) {
-        pdf.text(`Phone: ${createdBill.customerPhone}`, margin + 18, y);
+      if (billToShare.customerPhone) {
+        pdf.text(`Phone: ${billToShare.customerPhone}`, margin + 18, y);
         y += 5;
       }
       y += 3;
@@ -665,14 +667,17 @@ const Billing = () => {
       pdf.setFont('helvetica', 'bold');
       pdf.setFontSize(9);
       pdf.text('Item', margin + 2, tableTop + 5.5);
-      pdf.text('Qty', margin + contentWidth * 0.68, tableTop + 5.5);
+      pdf.text('Qty', margin + contentWidth * 0.58, tableTop + 5.5);
+      pdf.text('Rate', margin + contentWidth * 0.78, tableTop + 5.5, {
+        align: 'right',
+      });
       pdf.text('Amount', pageWidth - margin - 2, tableTop + 5.5, {
         align: 'right',
       });
       y = tableTop + 12;
 
       pdf.setFont('helvetica', 'normal');
-      for (const item of createdBill.items) {
+      for (const item of billToShare.items) {
         if (y > 265) {
           pdf.addPage();
           y = 18;
@@ -680,10 +685,16 @@ const Billing = () => {
 
         const itemName = pdf.splitTextToSize(
           `${item.name} (${item.unit})`,
-          contentWidth * 0.62
+          contentWidth * 0.5
         );
         pdf.text(itemName, margin + 2, y);
-        pdf.text(String(item.quantity), margin + contentWidth * 0.68, y);
+        pdf.text(String(item.quantity), margin + contentWidth * 0.58, y);
+        pdf.text(
+          formatAmount(item.unitPrice),
+          margin + contentWidth * 0.78,
+          y,
+          { align: 'right' }
+        );
         pdf.text(formatAmount(item.total), pageWidth - margin - 2, y, {
           align: 'right',
         });
@@ -702,26 +713,35 @@ const Billing = () => {
         y += 6;
       };
 
-      addSummaryLine('Subtotal', formatAmount(createdBill.subtotal));
-      if (Number(createdBill.discount) > 0) {
+      addSummaryLine('Subtotal', formatAmount(billToShare.subtotal));
+      if (Number(billToShare.discount) > 0) {
         addSummaryLine(
           'Discount',
-          `-${formatAmount(createdBill.discount)}`
+          `-${formatAmount(billToShare.discount)}`
         );
       }
-      if (Number(createdBill.tax) > 0) {
-        addSummaryLine('GST', formatAmount(createdBill.tax));
+      if (Number(billToShare.tax) > 0) {
+        addSummaryLine('GST', formatAmount(billToShare.tax));
       }
       addSummaryLine(
         'TOTAL',
-        formatAmount(createdBill.totalAmount),
+        formatAmount(billToShare.totalAmount),
         true
       );
       y += 1;
       addSummaryLine(
         'Payment Mode',
-        String(createdBill.paymentMethod).toUpperCase()
+        String(billToShare.paymentMethod).toUpperCase()
       );
+      if (Number(billToShare.paidAmount) > 0) {
+        addSummaryLine('Paid', formatAmount(billToShare.paidAmount));
+      }
+      if (Number(billToShare.balanceDue) > 0) {
+        addSummaryLine('Balance Due', formatAmount(billToShare.balanceDue));
+      }
+      if (billToShare.paymentStatus) {
+        addSummaryLine('Payment Status', String(billToShare.paymentStatus).toUpperCase());
+      }
 
       y += 8;
       pdf.setFont('helvetica', 'italic');
@@ -733,20 +753,29 @@ const Billing = () => {
         { align: 'center' }
       );
 
-      const fileName = `${createdBill.invoiceNumber || 'Bill'}-ShopSathi.pdf`;
+      const fileName = `${billToShare.invoiceNumber || 'Bill'}-ShopSathi.pdf`;
+      if (printOnly) {
+        pdf.autoPrint();
+        const printWindow = window.open(pdf.output('bloburl'), '_blank');
+        if (!printWindow) {
+          throw new Error('The print window was blocked.');
+        }
+        return;
+      }
+
       const pdfBlob = pdf.output('blob');
       const pdfFile = new File([pdfBlob], fileName, {
         type: 'application/pdf',
       });
 
-      const phoneDigits = String(createdBill.customerPhone || '').replace(/\D/g, '');
+      const phoneDigits = String(billToShare.customerPhone || '').replace(/\D/g, '');
       const whatsappNumber =
         phoneDigits.length === 10
           ? `91${phoneDigits}`
           : phoneDigits.length === 12 && phoneDigits.startsWith('91')
             ? phoneDigits
             : '';
-      const shareText = `Bill ${createdBill.invoiceNumber} from ${user?.shopName || 'ShopSathi Store'}`;
+      const shareText = `Bill ${billToShare.invoiceNumber} from ${user?.shopName || 'ShopSathi Store'}`;
 
       if (
         navigator.share &&
@@ -755,7 +784,7 @@ const Billing = () => {
       ) {
         await navigator.share({
           files: [pdfFile],
-          title: `Bill ${createdBill.invoiceNumber}`,
+          title: `Bill ${billToShare.invoiceNumber}`,
           text: shareText,
         });
         return;
@@ -765,11 +794,18 @@ const Billing = () => {
       const shareUrl = new URL(
         whatsappNumber ? `https://wa.me/${whatsappNumber}` : 'https://wa.me/'
       );
-      shareUrl.searchParams.set('text', shareText);
+      shareUrl.searchParams.set(
+        'text',
+        `${shareText}. The PDF was downloaded as ${fileName}; please attach it before sending.`
+      );
       window.open(shareUrl.toString(), '_blank', 'noopener,noreferrer');
     } catch (error) {
       if (error?.name !== 'AbortError') {
-        setErrorMsg('Could not create or share the PDF bill. Please try again.');
+        setErrorMsg(
+          printOnly
+            ? 'Could not create or print the PDF bill. Please try again.'
+            : 'Could not create or share the PDF bill. Please try again.'
+        );
       }
     }
   };
@@ -1631,6 +1667,26 @@ const Billing = () => {
                       <span>Total · {selectedHistoryBill.paymentMethod}</span>
                       <span>₹{Number(selectedHistoryBill.totalAmount || 0).toFixed(2)}</span>
                     </div>
+                  </div>
+                  <div className="mt-3 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleShareWhatsApp(selectedHistoryBill)}
+                      aria-label="Share bill on WhatsApp"
+                      className="flex-1 rounded-xl bg-green-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-green-700"
+                    >
+                      <MessageCircle aria-hidden="true" className="mr-1.5 inline h-3.5 w-3.5" />
+                      Share Bill
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleShareWhatsApp(selectedHistoryBill, true)}
+                      aria-label="Print bill"
+                      className="flex-1 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
+                    >
+                      <Printer aria-hidden="true" className="mr-1.5 inline h-3.5 w-3.5" />
+                      Print Bill
+                    </button>
                   </div>
                 </section>
               )}
