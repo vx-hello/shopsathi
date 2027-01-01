@@ -590,6 +590,7 @@ const Billing = () => {
 
   const handleShareWhatsApp = async (billToShare = createdBill, printOnly = false) => {
     if (!billToShare) return;
+    setErrorMsg('');
 
     try {
       const pdf = new jsPDF({
@@ -764,10 +765,6 @@ const Billing = () => {
       }
 
       const pdfBlob = pdf.output('blob');
-      const pdfFile = new File([pdfBlob], fileName, {
-        type: 'application/pdf',
-      });
-
       const phoneDigits = String(billToShare.customerPhone || '').replace(/\D/g, '');
       const whatsappNumber =
         phoneDigits.length === 10
@@ -778,16 +775,25 @@ const Billing = () => {
       const shareText = `Bill ${billToShare.invoiceNumber} from ${user?.shopName || 'ShopSathi Store'}`;
 
       if (
-        navigator.share &&
-        navigator.canShare &&
-        navigator.canShare({ files: [pdfFile] })
+        typeof navigator.share === 'function' &&
+        typeof navigator.canShare === 'function' &&
+        typeof File === 'function'
       ) {
-        await navigator.share({
-          files: [pdfFile],
-          title: `Bill ${billToShare.invoiceNumber}`,
-          text: shareText,
-        });
-        return;
+        try {
+          const pdfFile = new File([pdfBlob], fileName, {
+            type: 'application/pdf',
+          });
+          if (navigator.canShare({ files: [pdfFile] })) {
+            await navigator.share({
+              files: [pdfFile],
+              title: `Bill ${billToShare.invoiceNumber}`,
+              text: shareText,
+            });
+            return;
+          }
+        } catch (error) {
+          if (error?.name === 'AbortError') return;
+        }
       }
 
       pdf.save(fileName);
@@ -798,9 +804,17 @@ const Billing = () => {
         'text',
         `${shareText}. The PDF was downloaded as ${fileName}; please attach it before sending.`
       );
-      window.open(shareUrl.toString(), '_blank', 'noopener,noreferrer');
+      const whatsappWindow = window.open(shareUrl.toString(), '_blank');
+      if (!whatsappWindow) {
+        setErrorMsg(
+          `PDF downloaded as ${fileName}. Your browser blocked WhatsApp; open it and attach the downloaded PDF.`
+        );
+      } else {
+        whatsappWindow.opener = null;
+      }
     } catch (error) {
       if (error?.name !== 'AbortError') {
+        console.error('Failed to create or share PDF bill:', error);
         setErrorMsg(
           printOnly
             ? 'Could not create or print the PDF bill. Please try again.'
@@ -1891,7 +1905,7 @@ const Billing = () => {
                   Print Bill
                 </button>
                 <button
-                  onClick={handleShareWhatsApp}
+                  onClick={() => handleShareWhatsApp()}
                   aria-label="Share bill on WhatsApp"
                   className="flex-1 py-2 px-3 bg-green-600 hover:bg-green-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition"
                 >
