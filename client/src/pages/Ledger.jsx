@@ -449,7 +449,7 @@ const Ledger = () => {
                         onClick={() => handleOpenTransaction(c, 'DEBIT')}
                         className="text-sm"
                       >
-                        + Credit Issued
+                        + Add Credit
                       </Button>
                       <Button
                         type="button"
@@ -457,7 +457,7 @@ const Ledger = () => {
                         onClick={() => handleOpenTransaction(c, 'CREDIT')}
                         className="border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-sm"
                       >
-                        - Record Payment
+                        - Receive Payment
                       </Button>
                       <Button
                         type="button"
@@ -536,7 +536,7 @@ const Ledger = () => {
                   variant="danger"
                   onClick={() => handleOpenTransaction(selectedCustomer, 'DEBIT')}
                 >
-                  + Record Credit
+                  + Add Credit
                 </Button>
                 <Button
                   type="button"
@@ -544,7 +544,7 @@ const Ledger = () => {
                   onClick={() => handleOpenTransaction(selectedCustomer, 'CREDIT')}
                   className="border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
                 >
-                  - Record Payment
+                  - Receive Payment
                 </Button>
               </div>
 
@@ -706,7 +706,7 @@ const Ledger = () => {
                           </div>
                           <div>
                             <div className="text-xs font-bold text-slate-900">
-                              {isDebit ? 'Credit Issued (+)' : 'Payment Received (-)'}
+                              {isDebit ? 'Add Credit (+)' : 'Payment Received (-)'}
                             </div>
                             <div className="text-[11px] text-slate-500">
                               {tx.notes || (isDebit ? 'Credit entry' : 'Payment received')} • Method:{' '}
@@ -751,12 +751,12 @@ const Ledger = () => {
             as="section"
             role="dialog"
             aria-modal="true"
-            aria-label={txType === 'DEBIT' ? 'Record credit' : 'Record payment'}
+            aria-label={txType === 'DEBIT' ? 'Add credit' : 'Receive payment'}
             className="w-full max-w-md p-5"
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="ui-section-title">
-                {txType === 'DEBIT' ? '🔴 Record Credit' : '🟢 Record Payment'}
+                {txType === 'DEBIT' ? '🔴 Add Credit' : '🟢 Receive Payment'}
               </h3>
               <Button
                 type="button"
