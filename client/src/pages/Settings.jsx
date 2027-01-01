@@ -226,14 +226,19 @@ const Settings = () => {
   return (
     <PageContainer className="py-8">
       {/* Page Header */}
-      <div className="mb-6">
-        <h1 className="ui-page-title flex items-center gap-2.5 tracking-tight sm:text-3xl">
-          <Store className="w-7 h-7 text-emerald-600" />
-          Store Settings & Staff Management
-        </h1>
-        <p className="mt-1 text-base text-slate-500">
-          Update your shop information and manage staff counter permissions.
-        </p>
+      <div className="mb-7 flex items-start gap-3">
+        <div className="mt-1 grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200">
+          <Store className="h-6 w-6" />
+        </div>
+        <div>
+          <p className="mb-1 text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">
+            Store & team
+          </p>
+          <h1 className="ui-page-title tracking-tight sm:text-3xl">Store settings</h1>
+          <p className="mt-1.5 max-w-2xl text-sm text-slate-500 sm:text-base">
+            Manage your shop profile, account security, and staff access in one place.
+          </p>
+        </div>
       </div>
 
       <Toast
@@ -242,12 +247,20 @@ const Settings = () => {
         onDismiss={() => setFeedback({ type: '', message: '' })}
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Left Column: Store Profile Edit (5 Cols) */}
-        <div className="lg:col-span-5">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
+        {/* Left Column: Store Profile Edit */}
+        <div className="lg:col-span-6">
           <Card className="p-5 sm:p-6">
-            <h2 className="ui-section-title flex items-center gap-2 border-b border-slate-100 pb-3">
-              <Store className="w-5 h-5 text-emerald-600" /> Shop & Owner Profile
+            <h2 className="ui-section-title flex items-center gap-3 border-b border-slate-100 pb-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
+                <Store className="h-5 w-5" />
+              </span>
+              <span>
+                <span className="block">Shop & Owner Profile</span>
+                <span className="mt-0.5 block text-sm font-normal text-slate-500">
+                  Your store details appear on bills and receipts.
+                </span>
+              </span>
             </h2>
 
             <form onSubmit={handleProfileSubmit} className="space-y-4 mt-4">
@@ -397,8 +410,11 @@ const Settings = () => {
           </Card>
 
           <Card className="mt-6 p-5 sm:p-6">
-            <h2 className="ui-section-title flex items-center gap-2 border-b border-slate-100 pb-3">
-              <Lock className="h-5 w-5 text-emerald-600" /> Change Password
+            <h2 className="ui-section-title flex items-center gap-3 border-b border-slate-100 pb-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700">
+                <Lock className="h-5 w-5" />
+              </span>
+              <span>Change Password</span>
             </h2>
             <p className="mt-3 text-sm text-slate-500">
               Existing signed-in sessions remain active until they expire.
@@ -476,17 +492,20 @@ const Settings = () => {
           </Card>
         </div>
 
-        {/* Right Column: Staff Management (7 Cols) */}
-        <div className="lg:col-span-7">
+        {/* Right Column: Staff Management (6 Cols) */}
+        <div className="lg:col-span-6">
           <Card className="p-5 sm:p-6">
             <div className="flex flex-col gap-3 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="ui-section-title flex items-center gap-2">
-                  <Users className="w-5 h-5 text-emerald-600" /> Staff Counter Accounts
-                </h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  Staff can generate bills & check stock, but cannot see wholesale purchase prices or store profits.
-                </p>
+              <div className="flex items-start gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-700">
+                  <Users className="h-5 w-5" />
+                </span>
+                <div>
+                  <h2 className="ui-section-title">Staff Counter Accounts</h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Staff can generate bills & check stock, but cannot see wholesale purchase prices or store profits.
+                  </p>
+                </div>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">

@@ -545,7 +545,7 @@ const Dashboard = () => {
       {/* Role-Sensitive Metrics Grid */}
       <div
         className={`grid grid-cols-1 ${
-          isOwner ? 'sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5' : 'sm:grid-cols-3'
+          isOwner ? 'sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6' : 'sm:grid-cols-3'
         } gap-5 mb-8`}
       >
         {/* Sales Card */}
@@ -667,14 +667,12 @@ const Dashboard = () => {
           </p>
         </Card>
 
-        {/* Customer and staff count (owner only) */}
+        {/* Customer count (owner only) */}
         {isOwner && (
-          <Card className="flex h-full flex-col border-violet-100 bg-gradient-to-br from-white to-violet-50/50 p-5 transition hover:-translate-y-0.5 hover:shadow-md">
+          <Card className="flex h-full flex-col border-sky-100 bg-gradient-to-br from-white to-sky-50/60 p-5 transition hover:-translate-y-0.5 hover:shadow-md">
             <div className="mb-4 flex items-center justify-between gap-3">
-              <span className="text-sm font-bold text-slate-600">
-                Customers & Staff
-              </span>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-100/70 text-violet-700">
+              <span className="text-sm font-bold text-sky-800">Customers</span>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-100/70 text-sky-700">
                 <Users aria-hidden="true" className="h-5 w-5" />
               </div>
             </div>
@@ -682,7 +680,7 @@ const Dashboard = () => {
               {loading ? (
                 <>
                   <span className="sr-only" role="status">Loading customer count</span>
-                  <Skeleton className="h-9 w-16 bg-violet-100" />
+                  <Skeleton className="h-9 w-16 bg-sky-100" />
                 </>
               ) : (
                 stats.totalCustomers || 0
@@ -692,10 +690,46 @@ const Dashboard = () => {
               {loading ? (
                 <Skeleton className="h-3 w-36" />
               ) : (
-                `${stats.staffCount || 0} staff counter account(s)`
+                'Registered customer accounts'
               )}
             </p>
-            <div className="mt-3 max-h-24 overflow-y-auto divide-y divide-slate-100">
+            <Link
+              to="/ledger"
+              className="mt-3 inline-flex items-center justify-between gap-2 rounded-lg border border-sky-100 bg-white/80 px-3 py-2 text-xs font-bold text-sky-700 transition hover:border-sky-200 hover:bg-sky-100"
+            >
+              Open Customer Ledger
+              <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
+            </Link>
+          </Card>
+        )}
+
+        {/* Staff count (owner only) */}
+        {isOwner && (
+          <Card className="flex h-full flex-col border-violet-100 bg-gradient-to-br from-white to-violet-50/50 p-5 transition hover:-translate-y-0.5 hover:shadow-md">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <span className="text-sm font-bold text-violet-800">Staff</span>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-100/70 text-violet-700">
+                <ShieldCheck aria-hidden="true" className="h-5 w-5" />
+              </div>
+            </div>
+            <div className="ui-number text-3xl font-black tracking-tight text-slate-950" aria-busy={loading}>
+              {loading ? (
+                <>
+                  <span className="sr-only" role="status">Loading staff count</span>
+                  <Skeleton className="h-9 w-16 bg-violet-100" />
+                </>
+              ) : (
+                stats.staffCount || 0
+              )}
+            </div>
+            <p className="mt-auto pt-2 text-xs text-slate-500">
+              {loading ? (
+                <Skeleton className="h-3 w-36" />
+              ) : (
+                `${stats.staffCount === 1 ? 'Staff counter account' : 'Staff counter accounts'}`
+              )}
+            </p>
+            <div className="mt-3 max-h-20 overflow-y-auto divide-y divide-slate-100">
               {loading ? (
                 <div className="space-y-2 py-1" role="status" aria-label="Loading staff accounts">
                   {[0, 1, 2].map((row) => (
@@ -716,6 +750,13 @@ const Dashboard = () => {
                 </div>
               )}
             </div>
+            <Link
+              to="/settings"
+              className="mt-3 inline-flex items-center justify-between gap-2 rounded-lg border border-violet-100 bg-white/80 px-3 py-2 text-xs font-bold text-violet-700 transition hover:border-violet-200 hover:bg-violet-100"
+            >
+              Manage Staff
+              <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
+            </Link>
           </Card>
         )}
 

@@ -859,18 +859,25 @@ const Inventory = () => {
         onDismiss={() => setFeedback({ type: '', message: '' })}
       />
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="ui-page-title flex items-center gap-2.5 tracking-tight sm:text-3xl">
-            <Package className="w-7 h-7 text-emerald-600" />
-            Inventory & Stock Tracker
-          </h1>
-          <p className="mt-1 text-base text-slate-500">
-            Manage your store items, purchase & selling prices, and track low stock.
-          </p>
+      <div className="mb-7 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+        <div className="flex items-start gap-3">
+          <div className="mt-1 grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200">
+            <Package className="h-6 w-6" />
+          </div>
+          <div>
+            <p className="mb-1 text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">
+              Store operations
+            </p>
+            <h1 className="ui-page-title tracking-tight sm:text-3xl">
+              Inventory & Stock Tracker
+            </h1>
+            <p className="mt-1.5 max-w-2xl text-sm text-slate-500 sm:text-base">
+              Keep products, stock levels, and expiry dates in check.
+            </p>
+          </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
           {isOwner && (
             <>
               <Button
@@ -903,54 +910,82 @@ const Inventory = () => {
       </div>
 
       {/* Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <Card>
-          <span className="ui-caption font-bold uppercase tracking-wider">
-            Total Catalog Items
-          </span>
-          <div className="ui-number mt-1 text-3xl font-black text-slate-900">{totalProducts}</div>
-        </Card>
-        <Card>
-          <span className="ui-caption font-bold uppercase tracking-wider text-amber-700">
-            Low Stock Alerts
-          </span>
-          <div className="ui-number mt-1 text-3xl font-black text-amber-700">{lowStockCount}</div>
-          <span className="text-sm text-slate-500">items</span>
-        </Card>
-        <Card className="flex items-center justify-between gap-3">
-          <div>
-            <span className="ui-caption font-bold uppercase tracking-wider text-red-700">
-              Expiry Alerts
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <Card className="flex min-h-[156px] flex-col justify-between border-l-4 border-l-emerald-500 p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="ui-caption font-bold uppercase tracking-wider">
+                Products in catalog
+              </span>
+              <div className="ui-number mt-1 text-3xl font-black text-slate-900">
+                {totalProducts}
+              </div>
+            </div>
+            <span className="grid h-11 w-11 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
+              <Package className="h-5 w-5" />
             </span>
-            <div className="ui-number mt-1 text-3xl font-black text-red-700">{expiryAlertCount}</div>
-            <div className="mt-1 text-sm text-slate-600">Expired or expiring within 30 days</div>
           </div>
-          <Button
-            type="button"
-            variant={expiryFilter ? 'danger' : 'secondary'}
-            onClick={() => setExpiryFilter(!expiryFilter)}
-            aria-pressed={expiryFilter}
-            className="shrink-0 text-sm"
-          >
-            {expiryFilter ? 'Showing Alerts' : 'Show Alerts'}
-          </Button>
+          <p className="mt-3 text-sm text-slate-500">Products tracked in your store</p>
         </Card>
-        <Card className="flex items-center justify-between gap-3">
-          <div>
-            <span className="ui-caption font-bold uppercase tracking-wider">
-              Quick Filter
+
+        <Card className="flex min-h-[156px] flex-col justify-between border-l-4 border-l-amber-500 p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="ui-caption font-bold uppercase tracking-wider text-amber-700">
+                Low stock
+              </span>
+              <div className="ui-number mt-1 text-3xl font-black text-amber-700">
+                {lowStockCount}
+              </div>
+            </div>
+            <span className="grid h-11 w-11 place-items-center rounded-xl bg-amber-50 text-amber-700">
+              <AlertTriangle className="h-5 w-5" />
             </span>
-            <div className="mt-1 text-sm text-slate-600">Show items needing reorder</div>
           </div>
-          <Button
-            type="button"
-            variant={lowStockFilter ? 'primary' : 'secondary'}
-            onClick={() => setLowStockFilter(!lowStockFilter)}
-            aria-pressed={lowStockFilter}
-            className={`shrink-0 text-sm ${lowStockFilter ? 'bg-amber-600 border-amber-600 hover:bg-amber-700' : ''}`}
-          >
-            {lowStockFilter ? 'Showing Low Stock' : 'Show Low Stock'}
-          </Button>
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <p className="text-sm text-slate-500">
+              {lowStockCount === 0
+                ? 'Stock levels are looking good'
+                : `${lowStockCount} ${lowStockCount === 1 ? 'item needs' : 'items need'} replenishment`}
+            </p>
+            <Button
+              type="button"
+              variant={lowStockFilter ? 'primary' : 'secondary'}
+              onClick={() => setLowStockFilter(!lowStockFilter)}
+              aria-pressed={lowStockFilter}
+              className={`shrink-0 text-xs ${lowStockFilter ? 'border-amber-600 bg-amber-600 hover:bg-amber-700' : 'border-amber-200 text-amber-800 hover:bg-amber-50'}`}
+            >
+              {lowStockFilter ? 'Clear filter' : 'View items'}
+            </Button>
+          </div>
+        </Card>
+
+        <Card className="flex min-h-[156px] flex-col justify-between border-l-4 border-l-red-500 p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="ui-caption font-bold uppercase tracking-wider text-red-700">
+                Expiry alerts
+              </span>
+              <div className="ui-number mt-1 text-3xl font-black text-red-700">
+                {expiryAlertCount}
+              </div>
+            </div>
+            <span className="grid h-11 w-11 place-items-center rounded-xl bg-red-50 text-red-700">
+              <AlertTriangle className="h-5 w-5" />
+            </span>
+          </div>
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <p className="text-sm text-slate-500">Expired or expiring within 30 days</p>
+            <Button
+              type="button"
+              variant={expiryFilter ? 'danger' : 'secondary'}
+              onClick={() => setExpiryFilter(!expiryFilter)}
+              aria-pressed={expiryFilter}
+              className="shrink-0 text-xs"
+            >
+              {expiryFilter ? 'Clear filter' : 'View items'}
+            </Button>
+          </div>
         </Card>
       </div>
 

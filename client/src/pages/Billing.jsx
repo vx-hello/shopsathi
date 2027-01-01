@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import { jsPDF } from 'jspdf';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { getIndianMobileError } from '../utils/phoneValidation';
@@ -587,40 +588,190 @@ const Billing = () => {
     window.print();
   };
 
-  const handleShareWhatsApp = () => {
-    const itemLines = createdBill.items.map(
-      (item) => `- ${item.name} (${item.quantity} ${item.unit}): ₹${Number(item.total).toFixed(2)}`
-    );
-    const message = [
-      `*${user?.shopName || 'ShopSathi Store'}*`,
-      `Bill: ${createdBill.invoiceNumber}`,
-      `Date: ${new Date(createdBill.createdAt).toLocaleDateString('en-IN')}`,
-      `Customer: ${createdBill.customerName || 'Walk-in Customer'}`,
-      '',
-      'Items:',
-      ...itemLines,
-      '',
-      `Subtotal: ₹${Number(createdBill.subtotal).toFixed(2)}`,
-      ...(createdBill.discount > 0 ? [`Discount: -₹${Number(createdBill.discount).toFixed(2)}`] : []),
-      ...(Number(createdBill.tax) > 0
-        ? [`GST: ₹${Number(createdBill.tax).toFixed(2)}`]
-        : []),
-      `Total: ₹${Number(createdBill.totalAmount).toFixed(2)}`,
-      `Payment: ${createdBill.paymentMethod}`,
-      'Thank you for shopping with us!',
-    ].join('\n');
-    const phoneDigits = String(createdBill.customerPhone || '').replace(/\D/g, '');
-    const whatsappNumber =
-      phoneDigits.length === 10
-        ? `91${phoneDigits}`
-        : phoneDigits.length === 12 && phoneDigits.startsWith('91')
-          ? phoneDigits
-          : '';
-    const shareUrl = new URL(
-      whatsappNumber ? `https://wa.me/${whatsappNumber}` : 'https://wa.me/'
-    );
-    shareUrl.searchParams.set('text', message);
-    window.open(shareUrl.toString(), '_blank', 'noopener,noreferrer');
+  const handleShareWhatsApp = async () => {
+    try {
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
+      });
+
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const margin = 16;
+      const contentWidth = pageWidth - margin * 2;
+      const formatAmount = (value) => `Rs. ${Number(value || 0).toFixed(2)}`;
+      let y = 18;
+
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(18);
+      pdf.text(user?.shopName || 'ShopSathi Store', pageWidth / 2, y, {
+        align: 'center',
+      });
+      y += 7;
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(9);
+      pdf.text(user?.shopAddress || 'Local Market', pageWidth / 2, y, {
+        align: 'center',
+      });
+      y += 5;
+      pdf.text(`Phone: ${user?.phone || '-'}`, pageWidth / 2, y, {
+        align: 'center',
+      });
+      y += 5;
+
+      if (user?.gstNumber) {
+        pdf.text(`GSTIN: ${user.gstNumber}`, pageWidth / 2, y, {
+          align: 'center',
+        });
+        y += 5;
+      }
+
+      pdf.setDrawColor(180);
+      pdf.line(margin, y, pageWidth - margin, y);
+      y += 7;
+
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(12);
+      pdf.text('TAX INVOICE', margin, y);
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(9);
+      pdf.text(`Invoice: ${createdBill.invoiceNumber}`, pageWidth - margin, y, {
+        align: 'right',
+      });
+      y += 6;
+      pdf.text(
+        `Date: ${new Date(createdBill.createdAt).toLocaleDateString('en-IN')}`,
+        pageWidth - margin,
+        y,
+        { align: 'right' }
+      );
+      y += 8;
+
+      pdf.setFont('helvetica', 'bold');
+      pdf.text('Bill To:', margin, y);
+      pdf.setFont('helvetica', 'normal');
+      pdf.text(createdBill.customerName || 'Walk-in Customer', margin + 18, y);
+      y += 5;
+      if (createdBill.customerPhone) {
+        pdf.text(`Phone: ${createdBill.customerPhone}`, margin + 18, y);
+        y += 5;
+      }
+      y += 3;
+
+      const tableTop = y;
+      pdf.setFillColor(240, 253, 250);
+      pdf.rect(margin, tableTop, contentWidth, 8, 'F');
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(9);
+      pdf.text('Item', margin + 2, tableTop + 5.5);
+      pdf.text('Qty', margin + contentWidth * 0.68, tableTop + 5.5);
+      pdf.text('Amount', pageWidth - margin - 2, tableTop + 5.5, {
+        align: 'right',
+      });
+      y = tableTop + 12;
+
+      pdf.setFont('helvetica', 'normal');
+      for (const item of createdBill.items) {
+        if (y > 265) {
+          pdf.addPage();
+          y = 18;
+        }
+
+        const itemName = pdf.splitTextToSize(
+          `${item.name} (${item.unit})`,
+          contentWidth * 0.62
+        );
+        pdf.text(itemName, margin + 2, y);
+        pdf.text(String(item.quantity), margin + contentWidth * 0.68, y);
+        pdf.text(formatAmount(item.total), pageWidth - margin - 2, y, {
+          align: 'right',
+        });
+        y += Math.max(6, itemName.length * 4.5);
+      }
+
+      y += 2;
+      pdf.setDrawColor(180);
+      pdf.line(margin, y, pageWidth - margin, y);
+      y += 7;
+
+      const addSummaryLine = (label, value, bold = false) => {
+        pdf.setFont('helvetica', bold ? 'bold' : 'normal');
+        pdf.text(label, margin + contentWidth * 0.55, y);
+        pdf.text(value, pageWidth - margin - 2, y, { align: 'right' });
+        y += 6;
+      };
+
+      addSummaryLine('Subtotal', formatAmount(createdBill.subtotal));
+      if (Number(createdBill.discount) > 0) {
+        addSummaryLine(
+          'Discount',
+          `-${formatAmount(createdBill.discount)}`
+        );
+      }
+      if (Number(createdBill.tax) > 0) {
+        addSummaryLine('GST', formatAmount(createdBill.tax));
+      }
+      addSummaryLine(
+        'TOTAL',
+        formatAmount(createdBill.totalAmount),
+        true
+      );
+      y += 1;
+      addSummaryLine(
+        'Payment Mode',
+        String(createdBill.paymentMethod).toUpperCase()
+      );
+
+      y += 8;
+      pdf.setFont('helvetica', 'italic');
+      pdf.setFontSize(9);
+      pdf.text(
+        user?.billFooterText || 'Thank you for shopping with us!',
+        pageWidth / 2,
+        y,
+        { align: 'center' }
+      );
+
+      const fileName = `${createdBill.invoiceNumber || 'Bill'}-ShopSathi.pdf`;
+      const pdfBlob = pdf.output('blob');
+      const pdfFile = new File([pdfBlob], fileName, {
+        type: 'application/pdf',
+      });
+
+      const phoneDigits = String(createdBill.customerPhone || '').replace(/\D/g, '');
+      const whatsappNumber =
+        phoneDigits.length === 10
+          ? `91${phoneDigits}`
+          : phoneDigits.length === 12 && phoneDigits.startsWith('91')
+            ? phoneDigits
+            : '';
+      const shareText = `Bill ${createdBill.invoiceNumber} from ${user?.shopName || 'ShopSathi Store'}`;
+
+      if (
+        navigator.share &&
+        navigator.canShare &&
+        navigator.canShare({ files: [pdfFile] })
+      ) {
+        await navigator.share({
+          files: [pdfFile],
+          title: `Bill ${createdBill.invoiceNumber}`,
+          text: shareText,
+        });
+        return;
+      }
+
+      pdf.save(fileName);
+      const shareUrl = new URL(
+        whatsappNumber ? `https://wa.me/${whatsappNumber}` : 'https://wa.me/'
+      );
+      shareUrl.searchParams.set('text', shareText);
+      window.open(shareUrl.toString(), '_blank', 'noopener,noreferrer');
+    } catch (error) {
+      if (error?.name !== 'AbortError') {
+        setErrorMsg('Could not create or share the PDF bill. Please try again.');
+      }
+    }
   };
 
   return (
@@ -1689,7 +1840,7 @@ const Billing = () => {
                   className="flex-1 py-2 px-3 bg-green-600 hover:bg-green-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
-                  Share on WhatsApp
+                  Share PDF on WhatsApp
                 </button>
               </div>
               <button
