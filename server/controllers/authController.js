@@ -6,7 +6,10 @@ const Product = require('../models/Product');
 const generateToken = require('../utils/generateToken');
 const escapeRegex = require('../utils/escapeRegex');
 const isValidIndianMobile = require('../utils/isValidIndianMobile');
-const sendPasswordResetEmail = require('../utils/emailService');
+const {
+  sendPasswordResetEmail,
+  isPasswordResetEmailConfigured,
+} = require('../utils/emailService');
 
 const GSTIN_PATTERN = /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/;
 const UPI_ID_PATTERN = /^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+$/;
@@ -32,6 +35,20 @@ const createPasswordResetUrl = (userId, token) => {
     userId: String(userId),
   }).toString();
   return resetUrl.toString();
+};
+
+const isPasswordResetUrlConfigured = () => {
+  const clientUrl =
+    process.env.CLIENT_URL ||
+    (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5173');
+  if (!clientUrl) return false;
+
+  try {
+    const resetUrl = new URL(clientUrl);
+    return process.env.NODE_ENV !== 'production' || resetUrl.protocol === 'https:';
+  } catch {
+    return false;
+  }
 };
 
 /**
@@ -272,6 +289,14 @@ const login = async (req, res, next) => {
 
 const requestPasswordReset = async (req, res, next) => {
   try {
+    if (!isPasswordResetEmailConfigured() || !isPasswordResetUrlConfigured()) {
+      console.error('[ShopSathi] Password reset email or URL configuration is incomplete.');
+      return res.status(503).json({
+        success: false,
+        message: 'Password reset is temporarily unavailable. Please try again later.',
+      });
+    }
+
     const email =
       req.body && typeof req.body.email === 'string'
         ? req.body.email.trim().toLowerCase()

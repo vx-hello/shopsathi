@@ -89,6 +89,10 @@ JWT_EXPIRE=30d
 
 # Allowed Frontend Origin
 CLIENT_URL=http://localhost:5173
+
+# Resend password-reset email (use a sender on a verified domain)
+RESEND_API_KEY=
+EMAIL_FROM=
 ```
 
 ### Client (`client/.env`)
@@ -147,7 +151,8 @@ The client will start on `http://localhost:5173`.
 3. After the Render service is created, copy its public URL (for example, `https://shopsathi-api.onrender.com`).
 4. In the Vercel project, import this repository and set **Root Directory** to `client`. Use `npm run build` as the build command and `dist` as the output directory.
 5. Add the Vercel environment variable `VITE_API_URL` with the Render URL followed by `/api`, for example `https://shopsathi-api.onrender.com/api`, then deploy.
-6. Copy the deployed Vercel origin (for example, `https://shopsathi.vercel.app`) into the Render service's `CLIENT_URL` environment variable and redeploy the Render service. Use the exact origin without a trailing path.
+6. In Render, set `RESEND_API_KEY` to a private Resend API key and `EMAIL_FROM` to a sender address on a domain verified with Resend. Configure the provider's domain authentication records (SPF/DKIM) before sending to Gmail or other providers.
+7. Copy the deployed Vercel origin (for example, `https://shopsathi.vercel.app`) into the Render service's `CLIENT_URL` environment variable and redeploy the Render service. Use the exact origin without a trailing path; it is used for both CORS and password-reset links.
 
 The Render blueprint is configured in [`render.yaml`](./render.yaml); [`client/vercel.json`](./client/vercel.json) provides client-side route fallback for React Router. If a custom domain is used, update `CLIENT_URL` to that exact origin.
 

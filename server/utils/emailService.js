@@ -1,7 +1,10 @@
+const isPasswordResetEmailConfigured = () =>
+  Boolean(process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM?.trim());
+
 const sendPasswordResetEmail = async (to, resetUrl) => {
-  const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM;
-  if (!apiKey || !from) {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.EMAIL_FROM?.trim();
+  if (!isPasswordResetEmailConfigured() || !apiKey || !from) {
     throw new Error('RESEND_API_KEY and EMAIL_FROM must be configured.');
   }
 
@@ -26,4 +29,7 @@ const sendPasswordResetEmail = async (to, resetUrl) => {
   }
 };
 
-module.exports = sendPasswordResetEmail;
+module.exports = {
+  sendPasswordResetEmail,
+  isPasswordResetEmailConfigured,
+};

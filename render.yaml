@@ -16,3 +16,7 @@ services:
         value: 30d
       - key: CLIENT_URL
         sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
