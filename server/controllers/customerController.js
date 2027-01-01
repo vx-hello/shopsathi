@@ -98,7 +98,7 @@ const getCustomerById = async (req, res, next) => {
           ...(phoneMatchRegex ? [{ customerPhone: { $regex: phoneMatchRegex } }] : []),
         ],
       })
-        .select('invoiceNumber createdAt items totalAmount paidAmount balanceDue paymentMethod paymentStatus')
+        .select('invoiceNumber createdAt items totalAmount paidAmount cashReceived upiReceived creditAdded previousCreditBalance outstandingCreditBalance balanceDue paymentMethod paymentStatus')
         .sort({ createdAt: -1 })
         .limit(50)
         .lean()

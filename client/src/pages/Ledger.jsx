@@ -630,7 +630,7 @@ const Ledger = () => {
                               {formatCurrency(bill.totalAmount)}
                             </div>
                             <div className="text-[10px] font-semibold uppercase text-slate-500">
-                              {bill.paymentMethod} · {bill.paymentStatus}
+                              {(bill.paymentMethod === 'UDHAAR' ? 'CREDIT' : bill.paymentMethod)} · {bill.paymentStatus}
                             </div>
                           </div>
                         </div>
@@ -641,6 +641,31 @@ const Ledger = () => {
                           <span className={Number(bill.balanceDue) > 0 ? 'text-amber-700' : 'text-emerald-700'}>
                             Due: <strong>{formatCurrency(bill.balanceDue)}</strong>
                           </span>
+                          {Number(bill.cashReceived) > 0 && (
+                            <span className="text-slate-500">
+                              Cash: <strong className="text-slate-700">{formatCurrency(bill.cashReceived)}</strong>
+                            </span>
+                          )}
+                          {Number(bill.upiReceived) > 0 && (
+                            <span className="text-slate-500">
+                              UPI: <strong className="text-slate-700">{formatCurrency(bill.upiReceived)}</strong>
+                            </span>
+                          )}
+                          {Number(bill.creditAdded) > 0 && (
+                            <span className="text-amber-700">
+                              Added to Credit: <strong>{formatCurrency(bill.creditAdded)}</strong>
+                            </span>
+                          )}
+                          {Number(bill.previousCreditBalance) > 0 && (
+                            <span className="text-slate-500">
+                              Previous Credit: <strong>{formatCurrency(bill.previousCreditBalance)}</strong>
+                            </span>
+                          )}
+                          {bill.outstandingCreditBalance !== undefined && Number(bill.creditAdded) >= 0 && Number(bill.balanceDue) > 0 && (
+                            <span className="text-amber-800">
+                              Outstanding Credit: <strong>{formatCurrency(bill.outstandingCreditBalance)}</strong>
+                            </span>
+                          )}
                         </div>
                         <div className="mt-3 space-y-2">
                           {bill.items.map((item, index) => (

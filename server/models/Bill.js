@@ -103,6 +103,36 @@ const billSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
+    cashReceived: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    upiReceived: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    creditAdded: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    advanceUsed: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    previousCreditBalance: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    outstandingCreditBalance: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     balanceDue: {
       type: Number,
       default: 0,

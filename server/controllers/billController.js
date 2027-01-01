@@ -86,6 +86,8 @@ const createBill = async (req, res, next) => {
       tax = 0,
       paymentMethod = 'CASH',
       paidAmount,
+      cashReceived,
+      upiReceived,
       notes = '',
     } = req.body;
 
@@ -96,10 +98,10 @@ const createBill = async (req, res, next) => {
       });
     }
 
-    if (!['CASH', 'UPI', 'UDHAAR'].includes(paymentMethod)) {
+    if (!['CASH', 'UPI', 'UDHAAR', 'SPLIT'].includes(paymentMethod)) {
       return res.status(400).json({
         success: false,
-        message: 'Payment method must be cash, UPI, or customer credit.',
+        message: 'Payment method must be cash, UPI, customer credit, or split payment.',
       });
     }
 
@@ -216,17 +218,80 @@ const createBill = async (req, res, next) => {
 
     let actualPaid = 0;
     let balanceDue = 0;
+    let splitCash = 0;
+    let splitUpi = 0;
+    let creditAdded = 0;
     let paymentStatus = 'PAID';
 
-    if (paymentMethod === 'UDHAAR') {
-      actualPaid = paidAmount === undefined || paidAmount === '' ? 0 : Number(paidAmount);
+    if (paymentMethod === 'SPLIT') {
+      splitCash = cashReceived === undefined || cashReceived === '' ? 0 : Number(cashReceived);
+      splitUpi = upiReceived === undefined || upiReceived === '' ? 0 : Number(upiReceived);
+      if (
+        !Number.isFinite(splitCash) ||
+        !Number.isFinite(splitUpi) ||
+        splitCash < 0 ||
+        splitUpi < 0
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Cash and UPI received amounts must be valid non-negative numbers.',
+        });
+      }
+      actualPaid = splitCash + splitUpi;
+      if (actualPaid > totalAmount) {
+        return res.status(400).json({
+          success: false,
+          message: 'Total received cannot exceed the bill amount.',
+        });
+      }
+      balanceDue = Math.round((totalAmount - actualPaid) * 100) / 100;
+      creditAdded = balanceDue;
+      paymentStatus = balanceDue > 0 ? 'PARTIAL' : 'PAID';
+    } else if (paymentMethod === 'UDHAAR') {
+      splitCash = cashReceived === undefined || cashReceived === ''
+        ? 0
+        : Number(cashReceived);
+      splitUpi = upiReceived === undefined || upiReceived === ''
+        ? 0
+        : Number(upiReceived);
+      if (
+        !Number.isFinite(splitCash) ||
+        !Number.isFinite(splitUpi) ||
+        splitCash < 0 ||
+        splitUpi < 0
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Cash and online payment amounts must be valid non-negative numbers.',
+        });
+      }
+      actualPaid = splitCash + splitUpi;
+      // Older clients sent the received amount only as paidAmount.
+      if (actualPaid === 0 && paidAmount !== undefined && paidAmount !== '') {
+        actualPaid = Number(paidAmount);
+        splitCash = actualPaid;
+      }
+      if (!Number.isFinite(actualPaid) || actualPaid > totalAmount) {
+        return res.status(400).json({
+          success: false,
+          message: 'Total received cannot exceed the bill amount.',
+        });
+      }
       balanceDue = Math.max(0, totalAmount - actualPaid);
+      creditAdded = balanceDue;
       paymentStatus = actualPaid > 0 ? 'PARTIAL' : 'UNPAID';
     } else {
       actualPaid = paidAmount !== undefined && paidAmount !== '' ? Number(paidAmount) : totalAmount;
+      if (paymentMethod === 'CASH') splitCash = actualPaid;
+      if (paymentMethod === 'UPI') splitUpi = actualPaid;
       balanceDue = Math.max(0, totalAmount - actualPaid);
       paymentStatus = balanceDue > 0 ? (actualPaid > 0 ? 'PARTIAL' : 'UNPAID') : 'PAID';
     }
+
+    actualPaid = Math.round(actualPaid * 100) / 100;
+    splitCash = Math.round(splitCash * 100) / 100;
+    splitUpi = Math.round(splitUpi * 100) / 100;
+    creditAdded = Math.round(creditAdded * 100) / 100;
 
     if (!Number.isFinite(actualPaid) || actualPaid < 0 || actualPaid > totalAmount) {
       return res.status(400).json({
@@ -266,7 +331,7 @@ const createBill = async (req, res, next) => {
         });
       }
 
-      if (!linkedCustomer && (paymentMethod === 'UDHAAR' || balanceDue > 0 || cleanName !== 'Walk-in Customer')) {
+      if (!linkedCustomer && (paymentMethod === 'UDHAAR' || paymentMethod === 'SPLIT' || balanceDue > 0 || cleanName !== 'Walk-in Customer')) {
         linkedCustomer = await Customer.create({
           owner: ownerId,
           name: cleanName !== 'Walk-in Customer' ? cleanName : `Customer (${cleanPhone})`,
@@ -275,6 +340,20 @@ const createBill = async (req, res, next) => {
         });
       }
     }
+
+    const previousCustomerBalance = linkedCustomer ? Number(linkedCustomer.balance) || 0 : 0;
+    const previousCreditBalance = Math.max(0, previousCustomerBalance);
+    let advanceUsed = 0;
+    if (paymentMethod === 'UDHAAR') {
+      const availableAdvance = Math.max(0, -previousCustomerBalance);
+      advanceUsed = Math.round(Math.min(availableAdvance, balanceDue) * 100) / 100;
+      balanceDue = Math.max(0, Math.round((balanceDue - advanceUsed) * 100) / 100);
+      creditAdded = balanceDue;
+      paymentStatus = balanceDue > 0
+        ? (actualPaid + advanceUsed > 0 ? 'PARTIAL' : 'UNPAID')
+        : 'PAID';
+    }
+    const outstandingCreditBalance = previousCreditBalance + creditAdded;
 
     const reservedStock = [];
     for (const [productId, quantity] of stockRequirements) {
@@ -317,6 +396,12 @@ const createBill = async (req, res, next) => {
       tax: numTax,
       totalAmount,
       paidAmount: actualPaid,
+      cashReceived: splitCash,
+      upiReceived: splitUpi,
+      creditAdded,
+      advanceUsed,
+      previousCreditBalance,
+      outstandingCreditBalance,
       balanceDue,
       paymentMethod,
       paymentStatus,
@@ -324,8 +409,30 @@ const createBill = async (req, res, next) => {
       createdBy: req.user._id,
     });
 
-    // If a balance is due and the customer is resolved, update the balance and record it in the ledger.
-    if (balanceDue > 0 && linkedCustomer) {
+    // Apply credit-sale payments and any existing advance to the customer's balance.
+    if (linkedCustomer && paymentMethod === 'UDHAAR') {
+      linkedCustomer.balance = Math.round(
+        (previousCustomerBalance + totalAmount - actualPaid) * 100
+      ) / 100;
+      await linkedCustomer.save();
+
+      const ledgerDebit = advanceUsed + creditAdded;
+      if (ledgerDebit > 0) {
+        await LedgerEntry.create({
+          owner: ownerId,
+          customer: linkedCustomer._id,
+          bill: bill._id,
+          type: 'DEBIT',
+          amount: ledgerDebit,
+          balanceAfter: linkedCustomer.balance,
+          paymentMethod: 'NONE',
+          notes: advanceUsed > 0
+            ? `Bill #${invoiceNumber} applied customer advance`
+            : `Bill #${invoiceNumber} credit purchase`,
+          recordedBy: req.user._id,
+        });
+      }
+    } else if (balanceDue > 0 && linkedCustomer) {
       linkedCustomer.balance = (linkedCustomer.balance || 0) + balanceDue;
       await linkedCustomer.save();
 

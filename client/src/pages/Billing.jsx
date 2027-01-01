@@ -67,6 +67,10 @@ const EditableQuantity = ({ name, quantity, onCommit }) => {
 
 const UPI_ID_PATTERN = /^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+$/;
 const BILL_HISTORY_PAGE_SIZE = 10;
+const formatPaymentMethod = (method) =>
+  String(method).toUpperCase() === 'UDHAAR' ? 'CREDIT' : String(method).toUpperCase();
+const getPositiveCreditBalance = (balance) => Math.max(0, Number(balance) || 0);
+
 const focusNextBillingField = (event) => {
   if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
 
@@ -90,7 +94,7 @@ const isValidHeldBill = (bill) =>
     (Number.isFinite(Number(bill.gstRate)) &&
       Number(bill.gstRate) >= 0 &&
       Number(bill.gstRate) <= 100)) &&
-  ['CASH', 'UPI', 'UDHAAR'].includes(bill.paymentMethod) &&
+  ['CASH', 'UPI', 'UDHAAR', 'SPLIT'].includes(bill.paymentMethod) &&
   Number.isFinite(Number(bill.paidAmount)) &&
   typeof bill.notes === 'string' &&
   typeof bill.upiId === 'string' &&
@@ -131,6 +135,9 @@ const Billing = () => {
   const [gstRate, setGstRate] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState('CASH'); // CASH, UPI, customer credit
   const [paidAmount, setPaidAmount] = useState('');
+  const [creditUpiAmount, setCreditUpiAmount] = useState('');
+  const [splitCash, setSplitCash] = useState('');
+  const [splitUpi, setSplitUpi] = useState('');
   const [notes, setNotes] = useState('');
   const [upiId, setUpiId] = useState(user?.upiId || '');
 
@@ -428,6 +435,9 @@ const Billing = () => {
       gstRate,
       paymentMethod,
       paidAmount,
+      creditUpiAmount,
+      splitCash,
+      splitUpi,
       notes,
       upiId,
     };
@@ -443,7 +453,15 @@ const Billing = () => {
     setDiscount(0);
     setDiscountType('amount');
     setGstRate(0);
+    setPaymentMethod('CASH');
     setPaidAmount('');
+    setCreditUpiAmount('');
+    setSplitCash('');
+    setSplitUpi('');
+    setSplitCash('');
+    setSplitUpi('');
+    setSplitCash('');
+    setSplitUpi('');
     setNotes('');
     setUpiId(user?.upiId || '');
     setErrorMsg('');
@@ -467,6 +485,9 @@ const Billing = () => {
     setGstRate(heldBill.gstRate ?? 0);
     setPaymentMethod(heldBill.paymentMethod);
     setPaidAmount(heldBill.paidAmount);
+    setCreditUpiAmount(heldBill.creditUpiAmount || '');
+    setSplitCash(heldBill.splitCash || '');
+    setSplitUpi(heldBill.splitUpi || '');
     setNotes(heldBill.notes);
     setUpiId(heldBill.upiId);
     setHeldBillsState((current) => ({
@@ -487,6 +508,23 @@ const Billing = () => {
     ((taxableAmount * (Number(gstRate) || 0)) / 100).toFixed(2)
   );
   const grandTotal = Math.max(0, taxableAmount + taxAmount);
+  const matchingWalkinCustomer =
+    !selectedCustomer && walkinPhone.trim()
+      ? customers.find((customer) =>
+          String(customer.phone).replace(/\D/g, '').slice(-10) ===
+          walkinPhone.replace(/\D/g, '').slice(-10)
+        ) || null
+      : null;
+  const paymentCustomer = selectedCustomer || matchingWalkinCustomer;
+  const previousCreditBalance = getPositiveCreditBalance(paymentCustomer?.balance);
+  const advanceBalance = Math.max(0, -(Number(paymentCustomer?.balance) || 0));
+  const creditCashReceived = Number(paidAmount) || 0;
+  const creditUpiReceived = Number(creditUpiAmount) || 0;
+  const totalCreditPayment = creditCashReceived + creditUpiReceived;
+  const creditAmountAfterPayments = Math.max(0, grandTotal - totalCreditPayment);
+  const advanceUsed = Math.min(advanceBalance, creditAmountAfterPayments);
+  const remainingAdvanceBalance = advanceBalance - advanceUsed;
+  const newCreditAdded = Math.max(0, creditAmountAfterPayments - advanceUsed);
   const normalizedUpiId = upiId.trim();
   const isValidUpiId = UPI_ID_PATTERN.test(normalizedUpiId);
   const upiPaymentUri =
@@ -546,6 +584,39 @@ const Billing = () => {
       }
     }
 
+    if (paymentMethod === 'UDHAAR') {
+      if (
+        !Number.isFinite(creditCashReceived) ||
+        !Number.isFinite(creditUpiReceived) ||
+        creditCashReceived < 0 ||
+        creditUpiReceived < 0 ||
+        totalCreditPayment > grandTotal
+      ) {
+        setErrorMsg('Cash and online payments must be non-negative and cannot exceed the bill total.');
+        return;
+      }
+    }
+
+    if (paymentMethod === 'SPLIT') {
+      const hasIdentity = selectedCustomer || Boolean(walkinPhone.trim() && !getIndianMobileError(walkinPhone));
+      if (!hasIdentity) {
+        setErrorMsg(
+          'For split payments with credit, enter a valid 10-digit mobile number, or select a registered customer.'
+        );
+        return;
+      }
+      const cashReceived = Number(splitCash) || 0;
+      const upiReceived = Number(splitUpi) || 0;
+      if (
+        cashReceived < 0 ||
+        upiReceived < 0 ||
+        cashReceived + upiReceived > grandTotal
+      ) {
+        setErrorMsg('Cash and UPI payments cannot exceed the bill total.');
+        return;
+      }
+    }
+
     setIsSubmitting(true);
     try {
       const payload = {
@@ -556,7 +627,13 @@ const Billing = () => {
         discount: discountAmount,
         tax: taxAmount,
         paymentMethod,
-        paidAmount: paymentMethod === 'UDHAAR' ? Number(paidAmount) || 0 : grandTotal,
+        paidAmount: paymentMethod === 'UDHAAR' ? totalCreditPayment : grandTotal,
+        cashReceived: paymentMethod === 'UDHAAR'
+          ? creditCashReceived
+          : paymentMethod === 'SPLIT' ? Number(splitCash) || 0 : 0,
+        upiReceived: paymentMethod === 'UDHAAR'
+          ? creditUpiReceived
+          : paymentMethod === 'SPLIT' ? Number(splitUpi) || 0 : 0,
         notes,
       };
 
@@ -571,7 +648,9 @@ const Billing = () => {
       setDiscount(0);
       setDiscountType('amount');
       setGstRate(0);
+      setPaymentMethod('CASH');
       setPaidAmount('');
+      setCreditUpiAmount('');
       setNotes('');
       setWalkinName('');
       setWalkinPhone('');
@@ -732,10 +811,32 @@ const Billing = () => {
       y += 1;
       addSummaryLine(
         'Payment Mode',
-        String(billToShare.paymentMethod).toUpperCase()
+        formatPaymentMethod(billToShare.paymentMethod)
       );
       if (Number(billToShare.paidAmount) > 0) {
         addSummaryLine('Paid', formatAmount(billToShare.paidAmount));
+      }
+      if (Number(billToShare.cashReceived) > 0) {
+        addSummaryLine('Cash Received', formatAmount(billToShare.cashReceived));
+      }
+      if (Number(billToShare.upiReceived) > 0) {
+        addSummaryLine('UPI Received', formatAmount(billToShare.upiReceived));
+      }
+      if (Number(billToShare.creditAdded) > 0) {
+        addSummaryLine('Added to Credit', formatAmount(billToShare.creditAdded));
+      }
+      if (Number(billToShare.advanceUsed) > 0) {
+        addSummaryLine('Advance Used', formatAmount(billToShare.advanceUsed));
+      }
+      if (Number(billToShare.previousCreditBalance) > 0) {
+        addSummaryLine('Previous Credit Balance', formatAmount(billToShare.previousCreditBalance));
+      }
+      if (billToShare.outstandingCreditBalance !== undefined) {
+        addSummaryLine(
+          'Total Outstanding Credit',
+          formatAmount(billToShare.outstandingCreditBalance),
+          true
+        );
       }
       if (Number(billToShare.balanceDue) > 0) {
         addSummaryLine('Balance Due', formatAmount(billToShare.balanceDue));
@@ -772,7 +873,19 @@ const Billing = () => {
           : phoneDigits.length === 12 && phoneDigits.startsWith('91')
             ? phoneDigits
             : '';
-      const shareText = `Bill ${billToShare.invoiceNumber} from ${user?.shopName || 'ShopSathi Store'}`;
+      const cashText = Number(billToShare.cashReceived) > 0
+        ? `; Cash: Rs. ${Number(billToShare.cashReceived).toFixed(2)}`
+        : '';
+      const upiText = Number(billToShare.upiReceived) > 0
+        ? `; UPI: Rs. ${Number(billToShare.upiReceived).toFixed(2)}`
+        : '';
+      const creditText = Number(billToShare.creditAdded) > 0
+        ? `; Credit Added: Rs. ${Number(billToShare.creditAdded).toFixed(2)}`
+        : '';
+      const advanceText = Number(billToShare.advanceUsed) > 0
+        ? `; Advance Used: Rs. ${Number(billToShare.advanceUsed).toFixed(2)}`
+        : '';
+      const shareText = `Bill ${billToShare.invoiceNumber} from ${user?.shopName || 'ShopSathi Store'}; Total: Rs. ${Number(billToShare.totalAmount).toFixed(2)}${cashText}${upiText}${advanceText}${creditText}`;
 
       if (
         typeof navigator.share === 'function' &&
@@ -1004,7 +1117,7 @@ const Billing = () => {
                   <option value="">Walk-in Customer</option>
                   {customers.map((c) => (
                     <option key={c._id} value={c._id}>
-                      {c.name} ({c.phone}) - Credit Balance: ₹{c.balance.toFixed(2)}
+                        {c.name} ({c.phone}) - {Number(c.balance) > 0 ? 'Credit Balance' : 'Advance Balance'}: ₹{Math.abs(Number(c.balance) || 0).toFixed(2)}
                     </option>
                   ))}
                 </select>
@@ -1017,7 +1130,11 @@ const Billing = () => {
                     <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-600">
                       <span>Phone: {selectedCustomer.phone}</span>
                       <span className="font-bold">
-                        Current Credit Balance: ₹{selectedCustomer.balance.toFixed(2)}
+                        {Number(selectedCustomer.balance) > 0
+                          ? `Current Credit Balance: ₹${Number(selectedCustomer.balance).toFixed(2)}`
+                          : Number(selectedCustomer.balance) < 0
+                            ? `Advance Balance: ₹${Math.abs(Number(selectedCustomer.balance)).toFixed(2)}`
+                            : 'No Outstanding Credit'}
                       </span>
                     </div>
                   </div>
@@ -1338,7 +1455,7 @@ const Billing = () => {
                 <p className="mt-0.5 text-xs text-slate-500">Choose how the customer pays.</p>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <button
                   type="button"
                   aria-pressed={paymentMethod === 'CASH'}
@@ -1359,6 +1476,28 @@ const Billing = () => {
                   </span>
                   <span>Cash</span>
                   <span className="text-[10px] font-medium opacity-70">In person</span>
+                </button>
+
+                <button
+                  type="button"
+                  aria-pressed={paymentMethod === 'SPLIT'}
+                  onClick={() => {
+                    setPaymentMethod('SPLIT');
+                    setErrorMsg('');
+                  }}
+                  className={`flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl border p-2 text-xs font-bold shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 sm:text-sm ${
+                    paymentMethod === 'SPLIT'
+                      ? 'border-indigo-600 bg-indigo-50 text-indigo-900 ring-2 ring-indigo-500'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:bg-indigo-50/40'
+                  }`}
+                >
+                  <span className={`flex h-8 w-8 items-center justify-center rounded-full ${
+                    paymentMethod === 'SPLIT' ? 'bg-white text-indigo-700' : 'bg-slate-100 text-slate-500'
+                  }`}>
+                    <CreditCard aria-hidden="true" className="h-4 w-4" />
+                  </span>
+                  <span>Split Payment</span>
+                  <span className="text-[10px] font-medium opacity-70">Cash / UPI + credit</span>
                 </button>
 
                 <button
@@ -1408,22 +1547,168 @@ const Billing = () => {
 
               {paymentMethod === 'UDHAAR' && (
                 <div className="mt-2.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                  {selectedCustomer ? (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <label className="ui-field-label">
+                        Cash Received
+                        <Input
+                          type="number"
+                          min="0"
+                          max={grandTotal}
+                          step="0.01"
+                          value={paidAmount}
+                          onChange={(e) => setPaidAmount(e.target.value)}
+                          placeholder="0.00"
+                          className="mt-1"
+                        />
+                      </label>
+                      <label className="ui-field-label">
+                        Online / UPI Received
+                        <Input
+                          type="number"
+                          min="0"
+                          max={grandTotal}
+                          step="0.01"
+                          value={creditUpiAmount}
+                          onChange={(e) => setCreditUpiAmount(e.target.value)}
+                          placeholder="0.00"
+                          className="mt-1"
+                        />
+                      </label>
+                    </div>
+                    <div className="space-y-1.5 rounded-lg bg-white p-2.5 text-xs">
+                      <div className="flex justify-between gap-3">
+                        <span>Previous Credit Balance</span>
+                        <strong>₹{previousCreditBalance.toFixed(2)}</strong>
+                      </div>
+                      {advanceBalance > 0 && (
+                        <div className="flex justify-between gap-3 text-emerald-700">
+                          <span>Advance Balance</span>
+                          <strong>₹{advanceBalance.toFixed(2)}</strong>
+                        </div>
+                      )}
+                      <div className="flex justify-between gap-3">
+                        <span>Total Bill Amount</span>
+                        <strong>₹{grandTotal.toFixed(2)}</strong>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span>Cash Received</span>
+                        <strong>₹{creditCashReceived.toFixed(2)}</strong>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span>Online / UPI Received</span>
+                        <strong>₹{creditUpiReceived.toFixed(2)}</strong>
+                      </div>
+                      {advanceUsed > 0 && (
+                        <div className="flex justify-between gap-3 text-emerald-700">
+                          <span>Advance Used</span>
+                          <strong>₹{advanceUsed.toFixed(2)}</strong>
+                        </div>
+                      )}
+                      {remainingAdvanceBalance > 0 && (
+                        <div className="flex justify-between gap-3 text-emerald-700">
+                          <span>Remaining Advance Balance</span>
+                          <strong>₹{remainingAdvanceBalance.toFixed(2)}</strong>
+                        </div>
+                      )}
+                      <div className="flex justify-between gap-3 text-amber-800">
+                        <span>New Credit Added</span>
+                        <strong>₹{newCreditAdded.toFixed(2)}</strong>
+                      </div>
+                      <div className="flex justify-between gap-3 border-t border-slate-200 pt-1.5 text-sm">
+                        <span className="font-semibold">Total Outstanding Credit</span>
+                        <strong>₹{(previousCreditBalance + newCreditAdded).toFixed(2)}</strong>
+                      </div>
+                    </div>
+                  </div>
+                  {paymentCustomer ? (
                     <>
-                      📖 Adding <strong>₹{grandTotal.toFixed(2)}</strong> to{' '}
-                      <strong>{selectedCustomer.name}</strong>'s credit ledger.
+                      <p className="mt-2 text-xs">
+                        Adding <strong>₹{newCreditAdded.toFixed(2)}</strong> to{' '}
+                        <strong>{paymentCustomer.name}</strong>'s credit ledger.
+                      </p>
                     </>
                   ) : walkinPhone ? (
                     <>
-                      📖 Customer with mobile <strong>{walkinPhone}</strong> will be
-                      automatically added to the customer ledger as <strong>₹{grandTotal.toFixed(2)}</strong>{' '}
-                      in credit.
+                      <p className="mt-2 text-xs">
+                        Customer with mobile <strong>{walkinPhone}</strong> will be automatically added
+                        to the customer ledger as <strong>₹{newCreditAdded.toFixed(2)}</strong> in credit.
+                      </p>
                     </>
                   ) : (
-                    <>
-                      ⚠️ Please select a customer from dropdown OR type their Mobile Number in
-                      Customer Details.
-                    </>
+                    <p className="mt-2 rounded-lg border border-amber-300 bg-white p-2 text-xs font-semibold">
+                      ⚠️ Please select a customer or enter a valid mobile number to add this credit.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {paymentMethod === 'SPLIT' && (
+                <div className="mt-2.5 rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-950">
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <label className="ui-field-label">
+                      Cash Received
+                      <Input
+                        type="number"
+                        min="0"
+                        max={grandTotal}
+                        step="0.01"
+                        value={splitCash}
+                        onChange={(e) => setSplitCash(e.target.value)}
+                        placeholder="0.00"
+                        className="mt-1"
+                      />
+                    </label>
+                    <label className="ui-field-label">
+                      UPI Received
+                      <Input
+                        type="number"
+                        min="0"
+                        max={grandTotal}
+                        step="0.01"
+                        value={splitUpi}
+                        onChange={(e) => setSplitUpi(e.target.value)}
+                        placeholder="0.00"
+                        className="mt-1"
+                      />
+                    </label>
+                    <div className="space-y-1.5 rounded-lg bg-white p-2.5 text-xs">
+                      <div className="flex justify-between gap-3">
+                        <span>Previous Credit Balance</span>
+                        <strong>₹{previousCreditBalance.toFixed(2)}</strong>
+                      </div>
+                      {advanceBalance > 0 && (
+                        <div className="flex justify-between gap-3 text-emerald-700">
+                          <span>Advance Balance</span>
+                          <strong>₹{advanceBalance.toFixed(2)}</strong>
+                        </div>
+                      )}
+                      <div className="flex justify-between gap-3">
+                        <span>Total Bill Amount</span>
+                        <strong>₹{grandTotal.toFixed(2)}</strong>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span>Cash Received</span>
+                        <strong>₹{(Number(splitCash) || 0).toFixed(2)}</strong>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span>UPI Received</span>
+                        <strong>₹{(Number(splitUpi) || 0).toFixed(2)}</strong>
+                      </div>
+                      <div className="flex justify-between gap-3 text-indigo-800">
+                        <span>New Credit Added</span>
+                        <strong>₹{Math.max(0, grandTotal - (Number(splitCash) || 0) - (Number(splitUpi) || 0)).toFixed(2)}</strong>
+                      </div>
+                      <div className="flex justify-between gap-3 border-t border-slate-200 pt-1.5 text-sm">
+                        <span className="font-semibold">Total Outstanding Credit</span>
+                        <strong>₹{(previousCreditBalance + Math.max(0, grandTotal - (Number(splitCash) || 0) - (Number(splitUpi) || 0))).toFixed(2)}</strong>
+                      </div>
+                    </div>
+                  </div>
+                  {!(paymentCustomer || (walkinPhone && !getIndianMobileError(walkinPhone))) && (
+                    <p className="mt-2 rounded-lg border border-indigo-300 bg-white p-2 text-xs font-semibold">
+                      ⚠️ Please select a customer or enter a valid mobile number to add this credit.
+                    </p>
                   )}
                 </div>
               )}
@@ -1588,7 +1873,7 @@ const Billing = () => {
                           {bill.invoiceNumber} · {bill.customerName || 'Walk-in Customer'}
                         </span>
                         <span className="mt-0.5 block text-[11px] text-slate-500">
-                          {new Date(bill.createdAt).toLocaleString('en-IN')} · {bill.paymentMethod}
+                          {new Date(bill.createdAt).toLocaleString('en-IN')} · {formatPaymentMethod(bill.paymentMethod)}
                         </span>
                       </span>
                       <span className="shrink-0 text-sm font-extrabold text-slate-900">
@@ -1678,7 +1963,7 @@ const Billing = () => {
                       </div>
                     )}
                     <div className="flex justify-between font-bold text-slate-900">
-                      <span>Total · {selectedHistoryBill.paymentMethod}</span>
+                      <span>Total · {formatPaymentMethod(selectedHistoryBill.paymentMethod)}</span>
                       <span>₹{Number(selectedHistoryBill.totalAmount || 0).toFixed(2)}</span>
                     </div>
                   </div>
@@ -1885,8 +2170,32 @@ const Billing = () => {
                 </div>
                 <div className="flex justify-between text-[10px] text-slate-500">
                   <span>Payment Mode:</span>
-                  <span className="font-bold uppercase">{createdBill.paymentMethod}</span>
+                  <span className="font-bold uppercase">{formatPaymentMethod(createdBill.paymentMethod)}</span>
                 </div>
+                {Number(createdBill.cashReceived) > 0 && (
+                  <div className="flex justify-between text-[10px] text-slate-500">
+                    <span>Cash Received:</span>
+                    <span className="font-bold">₹{createdBill.cashReceived.toFixed(2)}</span>
+                  </div>
+                )}
+                {Number(createdBill.upiReceived) > 0 && (
+                  <div className="flex justify-between text-[10px] text-slate-500">
+                    <span>UPI Received:</span>
+                    <span className="font-bold">₹{createdBill.upiReceived.toFixed(2)}</span>
+                  </div>
+                )}
+                {Number(createdBill.advanceUsed) > 0 && (
+                  <div className="flex justify-between text-[10px] text-emerald-700">
+                    <span>Advance Used:</span>
+                    <span className="font-bold">₹{createdBill.advanceUsed.toFixed(2)}</span>
+                  </div>
+                )}
+                {Number(createdBill.creditAdded) > 0 && (
+                  <div className="flex justify-between text-[10px] text-amber-700">
+                    <span>Added to Credit:</span>
+                    <span className="font-bold">₹{createdBill.creditAdded.toFixed(2)}</span>
+                  </div>
+                )}
               </div>
 
               <div className="text-center pt-3 text-[10px] text-slate-400">

@@ -366,7 +366,7 @@ const getUdhaarInvoices = async (req, res, next) => {
         .sort({ createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
-        .select('invoiceNumber customer customerName customerPhone totalAmount paidAmount balanceDue paymentStatus createdAt')
+        .select('invoiceNumber customer customerName customerPhone totalAmount paidAmount cashReceived upiReceived creditAdded previousCreditBalance outstandingCreditBalance balanceDue paymentStatus paymentMethod createdAt')
         .populate('customer', 'name phone')
         .lean(),
       Bill.countDocuments(query),

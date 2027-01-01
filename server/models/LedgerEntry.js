@@ -64,5 +64,9 @@ const ledgerEntrySchema = new mongoose.Schema(
 
 ledgerEntrySchema.index({ customer: 1, date: -1 });
 ledgerEntrySchema.index({ owner: 1, date: -1 });
+ledgerEntrySchema.index(
+  { bill: 1, type: 1 },
+  { unique: true, partialFilterExpression: { bill: { $type: 'objectId' } } }
+);
 
 module.exports = mongoose.model('LedgerEntry', ledgerEntrySchema);
